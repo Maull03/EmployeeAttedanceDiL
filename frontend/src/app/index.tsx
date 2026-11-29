@@ -15,10 +15,11 @@ import {
   StyleSheet,
   StatusBar,
 } from 'react-native';
-import { router, Link } from 'expo-router';
+import { router, Link, useFocusEffect } from 'expo-router';
 import { useQuery } from '@tanstack/react-query';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
+import { getTodayAttendance } from '@/api/attendance';
 import { getHealth } from '@/api/health';
 import { useAttendanceTypeStore } from '@/store/attendanceType';
 import { useTestModeStore } from '@/store/testMode';
@@ -70,6 +71,27 @@ export default function HomeScreen() {
 
   const serverOk = !!health && !serverDown;
 
+  // Ringkasan absensi hari ini dari GET /attendance/today
+  const { data: todayRows, refetch: refetchToday } = useQuery({
+    queryKey: ['today-attendance'],
+    queryFn: getTodayAttendance,
+    enabled: serverOk,
+    refetchInterval: 30_000,
+    retry: 1,
+  });
+
+  useFocusEffect(
+    useCallback(() => {
+      if (serverOk) {
+        refetchToday();
+      }
+    }, [serverOk, refetchToday]),
+  );
+
+  const totalEmployees = todayRows?.length ?? 0;
+  const checkedInCount = todayRows?.filter((r) => r.check_in_at !== null).length ?? 0;
+  const checkedOutCount = todayRows?.filter((r) => r.check_out_at !== null).length ?? 0;
+
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" />
@@ -114,6 +136,12 @@ export default function HomeScreen() {
           {serverOk ? 'Server terhubung' : 'Server tidak terhubung'}
         </Text>
       </View>
+
+      {serverOk && todayRows && (
+        <Text style={styles.todaySummary}>
+          Hari ini: {checkedInCount}/{totalEmployees} masuk · {checkedOutCount} pulang
+        </Text>
+      )}
 
       {/* ── Toggle Masuk | Pulang ─────────────────────────── */}
       <View style={styles.toggleContainer}>
@@ -224,7 +252,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginBottom: 32,
+    marginBottom: 8,
+  },
+  todaySummary: {
+    color: 'rgba(255,255,255,0.75)',
+    fontSize: 13,
+    marginBottom: 24,
   },
   serverDot: { width: 10, height: 10, borderRadius: 5 },
   dotGreen: { backgroundColor: '#4ade80' },

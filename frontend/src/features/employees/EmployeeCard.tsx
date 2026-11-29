@@ -32,23 +32,32 @@ export function EmployeeCard({ employee, onPress }: EmployeeCardProps) {
           {employee.position ? ` · ${employee.position}` : ''}
         </Text>
 
-        {/* Face badge */}
-        <View
-          style={[
-            styles.badge,
-            hasFace ? styles.badgeSuccess : styles.badgeMissing,
-          ]}
-        >
-          <Text
+        {/* Face & status badges */}
+        <View style={styles.badgeRow}>
+          <View
             style={[
-              styles.badgeText,
-              hasFace ? styles.badgeTextSuccess : styles.badgeTextMissing,
+              styles.badge,
+              hasFace ? styles.badgeSuccess : styles.badgeMissing,
             ]}
           >
-            {hasFace
-              ? `✔ Wajah terdaftar (${employee.face_samples} sampel)`
-              : '✗ Belum ada wajah'}
-          </Text>
+            <Text
+              style={[
+                styles.badgeText,
+                hasFace ? styles.badgeTextSuccess : styles.badgeTextMissing,
+              ]}
+            >
+              {hasFace
+                ? `✔ Wajah terdaftar (${employee.face_samples} sampel)`
+                : '✗ Belum ada wajah'}
+            </Text>
+          </View>
+          {!employee.is_active && (
+            <View style={[styles.badge, styles.badgeInactive]}>
+              <Text style={[styles.badgeText, styles.badgeTextInactive]}>
+                Nonaktif
+              </Text>
+            </View>
+          )}
         </View>
       </View>
 
@@ -88,17 +97,24 @@ const styles = StyleSheet.create({
   info: { flex: 1, gap: 4 },
   name: { fontSize: 15, fontWeight: '600', color: '#111827' },
   meta: { fontSize: 13, color: '#6b7280' },
+  badgeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginTop: 2,
+  },
   badge: {
     alignSelf: 'flex-start',
     borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 2,
-    marginTop: 2,
   },
   badgeSuccess: { backgroundColor: '#dcfce7' },
   badgeMissing: { backgroundColor: '#fef9c3' },
+  badgeInactive: { backgroundColor: '#fee2e2' },
   badgeText: { fontSize: 11, fontWeight: '600' },
   badgeTextSuccess: { color: '#16a34a' },
   badgeTextMissing: { color: '#854d0e' },
+  badgeTextInactive: { color: '#dc2626' },
   chevron: { fontSize: 22, color: '#9ca3af', lineHeight: 24 },
 });

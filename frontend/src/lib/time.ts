@@ -1,23 +1,66 @@
-import { format, parseISO } from 'date-fns';
+import { parseISO } from 'date-fns';
+
+const MONTHS_SHORT = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+];
+
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
 
 /**
- * Format ISO string ke format tampilan WIB (UTC+7).
- * Karena date-fns tidak mengubah timezone secara otomatis,
- * kita menambahkan offset WIB (+07:00) secara manual ke Date object.
+ * Format ISO string ke format tampilan WIB (UTC+7) secara independen
+ * dari timezone perangkat Android.
  *
  * Output contoh: "17 Nov 2026 09:30"
  */
 export function formatWIB(isoString: string): string {
   const date = parseISO(isoString);
+  if (Number.isNaN(date.getTime())) {
+    return isoString;
+  }
 
-  // Offset WIB = UTC+7 = 7 * 60 menit
-  const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+  const wib = new Date(date.getTime() + WIB_OFFSET_MS);
 
-  // UTC time in ms
-  const utcMs = date.getTime() + date.getTimezoneOffset() * 60 * 1000;
+  const day = String(wib.getUTCDate()).padStart(2, '0');
+  const month = MONTHS_SHORT[wib.getUTCMonth()];
+  const year = wib.getUTCFullYear();
+  const hours = String(wib.getUTCHours()).padStart(2, '0');
+  const minutes = String(wib.getUTCMinutes()).padStart(2, '0');
 
-  // Adjust to WIB
-  const wibDate = new Date(utcMs + WIB_OFFSET_MS);
+  return `${day} ${month} ${year} ${hours}:${minutes}`;
+}
 
-  return format(wibDate, 'dd MMM yyyy HH:mm');
+/** Format ISO string ke jam HH:mm WIB (atau '-' bila kosong). */
+export function formatWIBClock(isoString: string | null): string {
+  if (!isoString) return '-';
+  const date = parseISO(isoString);
+  if (Number.isNaN(date.getTime())) {
+    return '-';
+  }
+  const wib = new Date(date.getTime() + WIB_OFFSET_MS);
+  const hours = String(wib.getUTCHours()).padStart(2, '0');
+  const minutes = String(wib.getUTCMinutes()).padStart(2, '0');
+  return `${hours}:${minutes}`;
+}
+
+/** Format ISO string ke DD/MM HH:mm WIB. */
+export function formatWIBShortDateTime(isoString: string): string {
+  const date = parseISO(isoString);
+  if (Number.isNaN(date.getTime())) {
+    return isoString;
+  }
+  const wib = new Date(date.getTime() + WIB_OFFSET_MS);
+  const day = String(wib.getUTCDate()).padStart(2, '0');
+  const month = String(wib.getUTCMonth() + 1).padStart(2, '0');
+  const hours = String(wib.getUTCHours()).padStart(2, '0');
+  const minutes = String(wib.getUTCMinutes()).padStart(2, '0');
+  return `${day}/${month} ${hours}:${minutes}`;
+}
+
+/** Kembalikan bulan berjalan dalam zona WIB sebagai 'YYYY-MM'. */
+export function currentMonthWIB(now: Date = new Date()): string {
+  const wib = new Date(now.getTime() + WIB_OFFSET_MS);
+  const year = wib.getUTCFullYear();
+  const month = String(wib.getUTCMonth() + 1).padStart(2, '0');
+  return `${year}-${month}`;
 }

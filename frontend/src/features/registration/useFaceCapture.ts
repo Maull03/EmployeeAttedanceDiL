@@ -5,7 +5,7 @@
  * - Saat retake pose gagal, tetap kirim ulang SELURUH 5 foto (gabungan foto
  *   lama yang valid + foto baru) dengan replace=true.
  */
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { File } from 'expo-file-system';
 import type { CameraView } from 'expo-camera';
 
@@ -56,6 +56,15 @@ function makeInitialCaptures(): PoseCapture[] {
   return POSES.map((pose) => ({ pose, uri: null, ok: null }));
 }
 
+function safeDeleteTempFile(uri: string | null | undefined): void {
+  if (!uri) return;
+  try {
+    new File(uri).delete();
+  } catch {
+    /* ignore */
+  }
+}
+
 export function useFaceCapture(): UseFaceCaptureReturn {
   const [captures, setCaptures] = useState<PoseCapture[]>(makeInitialCaptures);
   const [activePoseIndex, setActivePoseIndex] = useState(0);
@@ -63,8 +72,17 @@ export function useFaceCapture(): UseFaceCaptureReturn {
   const [uploadResult, setUploadResult] = useState<RegisterFaceResponse | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
 
-  // Simpan URI foto lama yang valid agar tidak terhapus saat retake pose lain
-  const prevUrisRef = useRef<Map<number, string>>(new Map());
+  const capturesRef = useRef<PoseCapture[]>(captures);
+
+  useEffect(() => {
+    capturesRef.current = captures;
+  }, [captures]);
+
+  useEffect(() => {
+    return () => {
+      capturesRef.current.forEach((c) => safeDeleteTempFile(c.uri));
+    };
+  }, []);
 
   const allCaptured = captures.every((c) => c.uri !== null);
 
@@ -75,13 +93,13 @@ export function useFaceCapture(): UseFaceCaptureReturn {
         const photo = await cameraRef.current.takePictureAsync({ quality: 0.8 });
         if (!photo?.uri) return;
 
+        const oldUri = capturesRef.current[activePoseIndex]?.uri;
+        if (oldUri && oldUri !== photo.uri) {
+          safeDeleteTempFile(oldUri);
+        }
+
         setCaptures((prev) => {
           const next = [...prev];
-          // Hapus URI lama pose ini jika ada (file sementara)
-          const oldUri = next[activePoseIndex].uri;
-          if (oldUri && !prevUrisRef.current.has(activePoseIndex)) {
-            // akan dihapus nanti setelah upload selesai
-          }
           next[activePoseIndex] = {
             ...next[activePoseIndex],
             uri: photo.uri,
@@ -153,14 +171,9 @@ export function useFaceCapture(): UseFaceCaptureReturn {
   const reset = useCallback(() => {
     // Hapus semua file sementara (SDK 58: new File(uri).delete())
     setCaptures((prev) => {
-      prev.forEach((c) => {
-        if (c.uri) {
-          try { new File(c.uri).delete(); } catch { /* ignore */ }
-        }
-      });
+      prev.forEach((c) => safeDeleteTempFile(c.uri));
       return makeInitialCaptures();
     });
-    prevUrisRef.current.clear();
     setActivePoseIndex(0);
     setUploadResult(null);
     setUploadError(null);

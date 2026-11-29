@@ -16,28 +16,11 @@ import * as Sharing from 'expo-sharing';
 import { getMonthlyReport, getAttendanceReport, downloadMonthlyCSV } from '@/api/reports';
 import { MonthPicker } from '@/features/reports/MonthPicker';
 import { MonthlyList } from '@/features/reports/MonthlyList';
+import { currentMonthWIB, formatWIBClock } from '@/lib/time';
 import type { MonthlyReportItem, AttendanceReportItem } from '@/api/types';
 
-function currentMonthStr(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-}
-
-function formatDate(iso: string | null): string {
-  if (!iso) return '-';
-  const d = new Date(iso);
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-}
-
-function formatDuration(minutes: number | null): string {
-  if (minutes == null) return '-';
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return h > 0 ? `${h}j ${m}m` : `${m}m`;
-}
-
 export default function ReportsScreen() {
-  const [month, setMonth] = useState(currentMonthStr);
+  const [month, setMonth] = useState(() => currentMonthWIB());
   const [selectedEmployee, setSelectedEmployee] = useState<MonthlyReportItem | null>(null);
   const [isExporting, setIsExporting] = useState(false);
 
@@ -179,6 +162,13 @@ export default function ReportsScreen() {
   );
 }
 
+function formatDuration(minutes: number | null): string {
+  if (minutes == null) return '-';
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h > 0 ? `${h}j ${m}m` : `${m}m`;
+}
+
 function DailyRow({ item }: { item: AttendanceReportItem }) {
   const hasCheckout = !!item.check_out_at;
   return (
@@ -189,10 +179,10 @@ function DailyRow({ item }: { item: AttendanceReportItem }) {
       </View>
       <View style={styles.dailyInfo}>
         <View style={styles.dailyTimes}>
-          <TimeChip label="Masuk" value={formatDate(item.check_in_at)} color="#16a34a" />
+          <TimeChip label="Masuk" value={formatWIBClock(item.check_in_at)} color="#16a34a" />
           <TimeChip
             label="Pulang"
-            value={formatDate(item.check_out_at)}
+            value={formatWIBClock(item.check_out_at)}
             color={hasCheckout ? '#2563eb' : '#9ca3af'}
           />
         </View>

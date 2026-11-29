@@ -15,12 +15,18 @@ import { getEmployees } from '@/api/employees';
 import { EmployeeCard } from '@/features/employees/EmployeeCard';
 import type { Employee } from '@/api/types';
 
+type StatusFilter = 'active' | 'inactive' | 'all';
+
 export default function EmployeesScreen() {
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('active');
+
+  const activeParam =
+    statusFilter === 'all' ? undefined : statusFilter === 'active';
 
   const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ['employees', search],
-    queryFn: () => getEmployees({ search, active: true }),
+    queryKey: ['employees', search, statusFilter],
+    queryFn: () => getEmployees({ search, active: activeParam }),
   });
 
   const employees: Employee[] = data ?? [];
@@ -49,6 +55,34 @@ export default function EmployeesScreen() {
           clearButtonMode="while-editing"
           returnKeyType="search"
         />
+        <View style={styles.filterRow}>
+          {(
+            [
+              { key: 'active', label: 'Aktif' },
+              { key: 'inactive', label: 'Nonaktif' },
+              { key: 'all', label: 'Semua' },
+            ] as const
+          ).map((opt) => (
+            <TouchableOpacity
+              key={opt.key}
+              style={[
+                styles.filterChip,
+                statusFilter === opt.key && styles.filterChipActive,
+              ]}
+              onPress={() => setStatusFilter(opt.key)}
+              activeOpacity={0.75}
+            >
+              <Text
+                style={[
+                  styles.filterText,
+                  statusFilter === opt.key && styles.filterTextActive,
+                ]}
+              >
+                {opt.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
       </View>
 
       {/* States */}
@@ -129,6 +163,31 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     fontSize: 15,
     color: '#111827',
+  },
+  filterRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 10,
+  },
+  filterChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+    borderRadius: 16,
+    backgroundColor: '#f3f4f6',
+    borderWidth: 1,
+    borderColor: '#e5e7eb',
+  },
+  filterChipActive: {
+    backgroundColor: '#eff6ff',
+    borderColor: '#2563eb',
+  },
+  filterText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: '#6b7280',
+  },
+  filterTextActive: {
+    color: '#2563eb',
   },
   list: { padding: 16 },
   separator: { height: 10 },

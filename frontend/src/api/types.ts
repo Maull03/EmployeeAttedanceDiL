@@ -139,9 +139,12 @@ export interface VerifyResponse {
 }
 
 export interface TodayAttendance {
+  employee_id: number;
+  full_name: string;
+  employee_code: string;
+  work_date: string;
   check_in_at: string | null;
   check_out_at: string | null;
-  work_date: string;
 }
 
 // ── Reports ──────────────────────────────────────────────────

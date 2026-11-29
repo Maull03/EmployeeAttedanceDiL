@@ -43,8 +43,8 @@ export default function RootLayout() {
         // Restore auth session into Zustand state
         const token = await SecureStore.getItemAsync('auth_token');
         const username = await SecureStore.getItemAsync('auth_username');
-        if (token && username) {
-          await setToken(token, username);
+        if (token) {
+          await setToken(token, username ?? '');
         }
       } catch (e) {
         console.warn('App init error:', e);

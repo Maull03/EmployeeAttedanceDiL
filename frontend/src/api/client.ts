@@ -1,6 +1,7 @@
 import { create as axiosCreate, isAxiosError, type AxiosInstance, type InternalAxiosRequestConfig } from 'axios';
 import * as SecureStore from 'expo-secure-store';
 import { API_BASE_URL, DEVICE_KEY } from '../lib/env';
+import { useAuthStore } from '../store/auth';
 
 // SecureStore keys
 const KEY_API_BASE_URL = 'api_base_url';
@@ -55,7 +56,7 @@ apiClient.interceptors.response.use(
   (response) => response,
   async (error: unknown) => {
     if (isAxiosError(error) && error.response?.status === 401) {
-      await SecureStore.deleteItemAsync(KEY_AUTH_TOKEN);
+      await useAuthStore.getState().clearToken();
     }
     return Promise.reject(error);
   },

@@ -20,6 +20,7 @@ import {
 import { useTestModeStore } from '@/store/testMode';
 import { TrialConfigForm } from '@/features/evaluation/TrialConfigForm';
 import { SummaryTable } from '@/features/evaluation/SummaryTable';
+import { formatWIBShortDateTime } from '@/lib/time';
 import type { EvaluationTrial, EvaluationScenario } from '@/api/types';
 
 type Tab = 'config' | 'trials' | 'summary';
@@ -29,11 +30,6 @@ const SCENARIO_LABEL: Record<EvaluationScenario, string> = {
   PRINT: 'Cetak',
   SCREEN: 'Layar',
 };
-
-function formatDateTime(iso: string): string {
-  const d = new Date(iso);
-  return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-}
 
 export default function EvaluationScreen() {
   const [activeTab, setActiveTab] = useState<Tab>('config');
@@ -235,7 +231,7 @@ function TrialRow({
     <View style={styles.trialCard}>
       <View style={styles.trialLeft}>
         <Text style={styles.trialId}>#{trial.id}</Text>
-        <Text style={styles.trialTime}>{formatDateTime(trial.created_at)}</Text>
+        <Text style={styles.trialTime}>{formatWIBShortDateTime(trial.created_at)}</Text>
       </View>
       <View style={styles.trialMid}>
         <Text style={styles.trialScenario}>{SCENARIO_LABEL[trial.scenario]}</Text>

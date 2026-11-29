@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { useState } from 'react';
 import { router } from 'expo-router';
+import { useQueryClient } from '@tanstack/react-query';
 
 import { getHealth } from '@/api/health';
 import { useAuthStore } from '@/store/auth';
@@ -17,6 +18,7 @@ import { useSettingsStore } from '@/store/settings';
 import type { HealthResponse } from '@/api/types';
 
 export default function SettingsScreen() {
+  const queryClient = useQueryClient();
   const username = useAuthStore((s) => s.username);
   const clearToken = useAuthStore((s) => s.clearToken);
   const { baseUrl, deviceKey, setBaseUrl, setDeviceKey } = useSettingsStore();
@@ -29,10 +31,18 @@ export default function SettingsScreen() {
   const [healthError, setHealthError] = useState<string | null>(null);
 
   const handleSave = async () => {
+    const cleanUrl = urlInput.trim();
+    const cleanKey = keyInput.trim();
+    if (!cleanUrl || !cleanKey) {
+      Alert.alert('Validasi', 'URL Server dan Device Key wajib diisi.');
+      return;
+    }
     setIsSaving(true);
     try {
-      await setBaseUrl(urlInput.trim());
-      await setDeviceKey(keyInput.trim());
+      await setBaseUrl(cleanUrl);
+      await setDeviceKey(cleanKey);
+      queryClient.invalidateQueries({ queryKey: ['health'] });
+      queryClient.invalidateQueries({ queryKey: ['today-attendance'] });
       Alert.alert('Tersimpan', 'Pengaturan berhasil disimpan.');
     } catch {
       Alert.alert('Error', 'Gagal menyimpan pengaturan.');

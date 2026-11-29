@@ -1,4 +1,4 @@
-import { View, Text, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import type { PoseCapture } from './useFaceCapture';
 
 interface PoseGuideProps {
@@ -30,7 +30,14 @@ export function PoseGuide({ captures, activePoseIndex, onSelectPose }: PoseGuide
         else if (isCaptured) borderColor = '#f59e0b';
 
         return (
-          <View key={cap.pose} style={styles.poseItem}>
+          <TouchableOpacity
+            key={cap.pose}
+            style={styles.poseItem}
+            onPress={() => onSelectPose(index)}
+            activeOpacity={0.75}
+            accessibilityRole="button"
+            accessibilityLabel={`Pilih pose ${cap.pose}`}
+          >
             <View
               style={[
                 styles.poseCircle,
@@ -67,7 +74,7 @@ export function PoseGuide({ captures, activePoseIndex, onSelectPose }: PoseGuide
                 {friendlyReason(cap.reason)}
               </Text>
             )}
-          </View>
+          </TouchableOpacity>
         );
       })}
     </View>

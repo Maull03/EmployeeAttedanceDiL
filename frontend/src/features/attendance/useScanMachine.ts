@@ -32,14 +32,15 @@ export type AttendanceType = 'check_in' | 'check_out';
 
 interface ScanMachineState {
   state: ScanState;
-  attendanceType: AttendanceType;
+  attendanceTypeOverride: AttendanceType | null;
   challenge: ChallengeResponse | null;
   verifyResult: VerifyResponse | null;
   errorMessage: string | null;
   countdown: number;
 }
 
-interface UseScanMachineReturn extends ScanMachineState {
+interface UseScanMachineReturn extends Omit<ScanMachineState, 'attendanceTypeOverride'> {
+  attendanceType: AttendanceType;
   /** Mulai proses scan: minta challenge */
   start: (cameraRef: React.RefObject<CameraView | null>, type?: AttendanceType) => void;
   /** Toggle tipe absensi (check_in / check_out) */
@@ -55,7 +56,7 @@ interface UseScanMachineReturn extends ScanMachineState {
 export function useScanMachine(attendanceType: AttendanceType = 'check_in'): UseScanMachineReturn {
   const [state, setState] = useState<ScanMachineState>({
     state: 'idle',
-    attendanceType,
+    attendanceTypeOverride: null,
     challenge: null,
     verifyResult: null,
     errorMessage: null,
@@ -65,12 +66,21 @@ export function useScanMachine(attendanceType: AttendanceType = 'check_in'): Use
   const recordingCountdownRef = useRef(0);
   const [recordingCountdown, setRecordingCountdown] = useState(0);
   const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const recTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const videoUriRef = useRef<string | null>(null);
+  const activeCameraRef = useRef<CameraView | null>(null);
+  const cancelledRef = useRef(false);
+
+  const currentAttendanceType = state.attendanceTypeOverride ?? attendanceType;
 
   const clearCountdown = useCallback(() => {
     if (countdownTimerRef.current) {
       clearInterval(countdownTimerRef.current);
       countdownTimerRef.current = null;
+    }
+    if (recTimerRef.current) {
+      clearInterval(recTimerRef.current);
+      recTimerRef.current = null;
     }
   }, []);
 
@@ -91,13 +101,22 @@ export function useScanMachine(attendanceType: AttendanceType = 'check_in'): Use
   );
 
   const toggleType = useCallback(() => {
-    setState((prev) => ({
-      ...prev,
-      attendanceType: prev.attendanceType === 'check_in' ? 'check_out' : 'check_in',
-    }));
-  }, []);
+    setState((prev) => {
+      const active = prev.attendanceTypeOverride ?? attendanceType;
+      return {
+        ...prev,
+        attendanceTypeOverride: active === 'check_in' ? 'check_out' : 'check_in',
+      };
+    });
+  }, [attendanceType]);
 
   const cancel = useCallback(() => {
+    cancelledRef.current = true;
+    try {
+      activeCameraRef.current?.stopRecording();
+    } catch {
+      /* ignore */
+    }
     // Hapus video sementara jika ada (SDK 58: new File(uri).delete())
     if (videoUriRef.current) {
       try { new File(videoUriRef.current).delete(); } catch { /* ignore */ }
@@ -107,6 +126,7 @@ export function useScanMachine(attendanceType: AttendanceType = 'check_in'): Use
   }, [reset]);
 
   const backToIdle = useCallback(() => {
+    cancelledRef.current = true;
     if (videoUriRef.current) {
       try { new File(videoUriRef.current).delete(); } catch { /* ignore */ }
       videoUriRef.current = null;
@@ -115,11 +135,15 @@ export function useScanMachine(attendanceType: AttendanceType = 'check_in'): Use
   }, [reset]);
 
   const start = useCallback(
-    (cameraRef: React.RefObject<CameraView | null>) => {
+    (cameraRef: React.RefObject<CameraView | null>, typeOverride?: AttendanceType) => {
+      cancelledRef.current = false;
+      activeCameraRef.current = cameraRef.current;
+      const effectiveType = typeOverride ?? currentAttendanceType;
       // ── 1. requestingChallenge ──────────────────────────────
       setState((prev) => ({
         ...prev,
         state: 'requestingChallenge',
+        attendanceTypeOverride: typeOverride ?? prev.attendanceTypeOverride,
         challenge: null,
         verifyResult: null,
         errorMessage: null,
@@ -128,13 +152,14 @@ export function useScanMachine(attendanceType: AttendanceType = 'check_in'): Use
       // Inject force_kind jika mode pengujian aktif
       const tmState = useTestModeStore.getState();
       const challengePayload = {
-        type: state.attendanceType,
+        type: effectiveType,
         ...(tmState.isActive && tmState.config.force_kind
           ? { force_kind: tmState.config.force_kind }
           : {}),
       };
       requestChallenge(challengePayload)
         .then((challenge) => {
+          if (cancelledRef.current) return;
           // ── 2. preparing — hitung mundur 3-2-1 ───────────
           setState((prev) => ({
             ...prev,
@@ -145,9 +170,14 @@ export function useScanMachine(attendanceType: AttendanceType = 'check_in'): Use
 
           let count = 3;
           countdownTimerRef.current = setInterval(() => {
+            if (cancelledRef.current) {
+              clearCountdown();
+              return;
+            }
             count -= 1;
             if (count <= 0) {
               clearCountdown();
+              if (cancelledRef.current) return;
               // ── 3. recording ───────────────────────────────
               setState((prev) => ({ ...prev, state: 'recording' }));
 
@@ -156,17 +186,18 @@ export function useScanMachine(attendanceType: AttendanceType = 'check_in'): Use
               setRecordingCountdown(windowSeconds);
 
               // Hitung mundur recording bar
-              const recTimer = setInterval(() => {
+              recTimerRef.current = setInterval(() => {
                 recordingCountdownRef.current -= 1;
                 setRecordingCountdown(recordingCountdownRef.current);
-                if (recordingCountdownRef.current <= 0) {
-                  clearInterval(recTimer);
+                if (recordingCountdownRef.current <= 0 && recTimerRef.current) {
+                  clearInterval(recTimerRef.current);
+                  recTimerRef.current = null;
                 }
               }, 1000);
 
               // Mulai rekam video — 480p, mute: true (tidak butuh izin mikrofon)
               if (!cameraRef.current) {
-                clearInterval(recTimer);
+                clearCountdown();
                 reset({ errorMessage: 'Kamera tidak tersedia.' });
                 return;
               }
@@ -179,7 +210,13 @@ export function useScanMachine(attendanceType: AttendanceType = 'check_in'): Use
                   mute: true,
                 })
                 .then(async (recording) => {
-                  clearInterval(recTimer);
+                  clearCountdown();
+                  if (cancelledRef.current) {
+                    if (recording?.uri) {
+                      try { new File(recording.uri).delete(); } catch { /* ignore */ }
+                    }
+                    return;
+                  }
                   if (!recording?.uri) {
                     reset({ errorMessage: 'Rekaman gagal. Silakan ulangi.' });
                     return;
@@ -215,6 +252,7 @@ export function useScanMachine(attendanceType: AttendanceType = 'check_in'): Use
                     // Hapus file video setelah upload (D6)
                     try { new File(recording.uri).delete(); } catch { /* ignore */ }
                     videoUriRef.current = null;
+                    if (cancelledRef.current) return;
 
                     // Jika challenge kedaluwarsa → mulai ulang
                     if (result.reason === 'CHALLENGE_EXPIRED') {
@@ -233,18 +271,26 @@ export function useScanMachine(attendanceType: AttendanceType = 'check_in'): Use
                   } catch (err: unknown) {
                     try { new File(recording.uri).delete(); } catch { /* ignore */ }
                     videoUriRef.current = null;
+                    if (cancelledRef.current) return;
 
-                    const reason = (
-                      err as { response?: { data?: { reason?: AttendanceReason } } }
-                    )?.response?.data?.reason;
+                    const respData = (
+                      err as {
+                        response?: {
+                          data?: { reason?: AttendanceReason; detail?: string };
+                        };
+                      }
+                    )?.response?.data;
+                    const reason = respData?.reason;
+                    const detail = respData?.detail;
                     const msg = reason
-                      ? (REASON_MESSAGES[reason] ?? 'Verifikasi gagal. Silakan ulangi.')
-                      : 'Gagal terhubung ke server. Periksa jaringan.';
+                      ? (REASON_MESSAGES[reason] ?? detail ?? 'Verifikasi gagal. Silakan ulangi.')
+                      : (detail ?? 'Gagal terhubung ke server. Periksa jaringan.');
                     reset({ errorMessage: msg });
                   }
                 })
                 .catch(() => {
-                  clearInterval(recTimer);
+                  clearCountdown();
+                  if (cancelledRef.current) return;
                   reset({ errorMessage: 'Rekaman gagal. Silakan ulangi.' });
                 });
             } else {
@@ -253,6 +299,7 @@ export function useScanMachine(attendanceType: AttendanceType = 'check_in'): Use
           }, 1000);
         })
         .catch((err: unknown) => {
+          if (cancelledRef.current) return;
           const detail = (
             err as { response?: { data?: { detail?: string } } }
           )?.response?.data?.detail;
@@ -261,11 +308,14 @@ export function useScanMachine(attendanceType: AttendanceType = 'check_in'): Use
           });
         });
     },
-    [state.attendanceType, clearCountdown, reset],
+    [currentAttendanceType, clearCountdown, reset],
   );
 
+  const { attendanceTypeOverride: _, ...publicState } = state;
+
   return {
-    ...state,
+    ...publicState,
+    attendanceType: currentAttendanceType,
     start,
     toggleType,
     cancel,

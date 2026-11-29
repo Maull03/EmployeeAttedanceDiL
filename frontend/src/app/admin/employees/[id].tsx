@@ -12,6 +12,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 
 import { getEmployee, updateEmployee, deactivateEmployee } from '@/api/employees';
 import { EmployeeForm, type EmployeeFormValues } from '@/features/employees/EmployeeForm';
+import { getErrorMessage } from '@/lib/errors';
 
 export default function EmployeeDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -35,8 +36,8 @@ export default function EmployeeDetailScreen() {
       queryClient.invalidateQueries({ queryKey: ['employee', employeeId] });
       Alert.alert('Berhasil', 'Data karyawan diperbarui.');
     },
-    onError: () => {
-      Alert.alert('Error', 'Gagal memperbarui data karyawan.');
+    onError: (err: unknown) => {
+      Alert.alert('Error', getErrorMessage(err));
     },
   });
 
@@ -44,10 +45,23 @@ export default function EmployeeDetailScreen() {
     mutationFn: () => deactivateEmployee(employeeId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['employees'] });
+      queryClient.invalidateQueries({ queryKey: ['employee', employeeId] });
       router.back();
     },
-    onError: () => {
-      Alert.alert('Error', 'Gagal menonaktifkan karyawan.');
+    onError: (err: unknown) => {
+      Alert.alert('Error', getErrorMessage(err));
+    },
+  });
+
+  const reactivateMutation = useMutation({
+    mutationFn: () => updateEmployee(employeeId, { is_active: true }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['employees'] });
+      queryClient.invalidateQueries({ queryKey: ['employee', employeeId] });
+      Alert.alert('Berhasil', 'Karyawan diaktifkan kembali.');
+    },
+    onError: (err: unknown) => {
+      Alert.alert('Error', getErrorMessage(err));
     },
   });
 
@@ -116,7 +130,7 @@ export default function EmployeeDetailScreen() {
           <Text style={styles.faceButtonText}>📷 Registrasi Wajah</Text>
         </TouchableOpacity>
 
-        {employee.is_active && (
+        {employee.is_active ? (
           <TouchableOpacity
             style={[
               styles.deactivateButton,
@@ -130,6 +144,22 @@ export default function EmployeeDetailScreen() {
               <ActivityIndicator color="#dc2626" />
             ) : (
               <Text style={styles.deactivateButtonText}>Nonaktifkan</Text>
+            )}
+          </TouchableOpacity>
+        ) : (
+          <TouchableOpacity
+            style={[
+              styles.reactivateButton,
+              reactivateMutation.isPending && styles.buttonDisabled,
+            ]}
+            onPress={() => reactivateMutation.mutate()}
+            disabled={reactivateMutation.isPending}
+            activeOpacity={0.8}
+          >
+            {reactivateMutation.isPending ? (
+              <ActivityIndicator color="#16a34a" />
+            ) : (
+              <Text style={styles.reactivateButtonText}>✔ Aktifkan Kembali</Text>
             )}
           </TouchableOpacity>
         )}
@@ -202,6 +232,19 @@ const styles = StyleSheet.create({
   },
   deactivateButtonText: {
     color: '#dc2626',
+    fontWeight: '700',
+    fontSize: 15,
+  },
+  reactivateButton: {
+    backgroundColor: '#fff',
+    borderWidth: 1.5,
+    borderColor: '#16a34a',
+    borderRadius: 10,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  reactivateButtonText: {
+    color: '#16a34a',
     fontWeight: '700',
     fontSize: 15,
   },

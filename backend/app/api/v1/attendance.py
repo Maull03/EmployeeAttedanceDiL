@@ -1,0 +1,565 @@
+"""Kiosk attendance endpoints: challenge, video verification, today summary."""
+from __future__ import annotations
+
+import logging
+import threading
+import time
+from collections import deque
+from dataclasses import asdict
+from datetime import datetime
+from pathlib import Path
+
+from fastapi import APIRouter, Depends, File, Form, Header, Request, UploadFile
+from sqlalchemy.orm import Session
+
+from app.core.config import settings
+from app.core.errors import AppError
+from app.core.security import decode_token, require_device_key
+from app.db.models import Admin, Employee
+from app.db.session import get_db
+from app.schemas.attendance import (
+    AttendanceEmployeeOut,
+    AttendanceRecordOut,
+    ChallengeRequest,
+    ChallengeResponse,
+    TodayAttendanceItem,
+    VerifyResponse,
+)
+from app.services.attendance_service import (
+    get_today_attendance_summary,
+    now_utc,
+    record_check_in,
+    record_check_out,
+    serialize_liveness_metrics,
+    to_wib_iso,
+    today_wib,
+    write_verification_attempt,
+)
+from app.services.challenge import ChallengeKind
+from app.services.verification import (
+    PipelineTimings,
+    VerificationPipeline,
+    VerificationResult,
+)
+from app.services.video import VideoValidationError, validate_video_upload
+
+router = APIRouter(prefix="/attendance", tags=["attendance"])
+logger = logging.getLogger(__name__)
+
+_VALID_SCENARIOS = frozenset({"REAL", "PRINT", "SCREEN"})
+_VALID_VARIANTS = frozenset({"REPEAT_1", "REPEAT_2", "4R", "A4", "PHOTO", "VIDEO"})
+_SCENARIO_VARIANTS: dict[str, frozenset[str]] = {
+    "REAL": frozenset({"REPEAT_1", "REPEAT_2"}),
+    "PRINT": frozenset({"4R", "A4"}),
+    "SCREEN": frozenset({"PHOTO", "VIDEO"}),
+}
+_VALID_LIGHTING = frozenset({"BRIGHT", "DIM"})
+_VALID_DISTANCES = frozenset({50, 100})
+
+_REASON_MESSAGES: dict[str, str] = {
+    "LIVENESS_FAILED": "Terdeteksi wajah palsu atau gerakan tidak sesuai instruksi. Absensi ditolak.",
+    "FACE_NOT_REGISTERED": "Wajah tidak terdaftar. Absensi ditolak.",
+    "NO_FACE": "Wajah tidak terdeteksi. Pastikan wajah berada di dalam bingkai.",
+    "MULTIPLE_FACES": "Terdeteksi lebih dari satu wajah.",
+    "FACE_INCONSISTENT": "Verifikasi gagal. Silakan ulangi.",
+    "CHALLENGE_EXPIRED": "Waktu habis. Silakan ulangi.",
+    "VIDEO_INVALID": "Rekaman tidak valid. Silakan ulangi.",
+    "ALREADY_CHECKED_IN": "Anda sudah absen masuk hari ini.",
+    "ALREADY_CHECKED_OUT": "Anda sudah absen pulang hari ini.",
+    "NOT_CHECKED_IN": "Anda belum absen masuk hari ini.",
+}
+
+
+# ---------------------------------------------------------------------------
+# Sliding-window IP rate limiter (non-admin verify requests)
+# ---------------------------------------------------------------------------
+
+
+class _IpRateLimiter:
+    """Thread-safe per-IP sliding 60-second rate limiter."""
+
+    def __init__(self, window_seconds: float = 60.0) -> None:
+        self._window = window_seconds
+        self._hits: dict[str, deque[float]] = {}
+        self._lock = threading.Lock()
+
+    def check_and_record(self, key: str, limit: int) -> bool:
+        if limit <= 0:
+            return True
+        now = time.monotonic()
+        cutoff = now - self._window
+        with self._lock:
+            bucket = self._hits.setdefault(key, deque())
+            while bucket and bucket[0] <= cutoff:
+                bucket.popleft()
+            if len(bucket) >= limit:
+                return False
+            bucket.append(now)
+            return True
+
+
+def _get_rate_limiter(request: Request) -> _IpRateLimiter:
+    limiter = getattr(request.app.state, "verify_rate_limiter", None)
+    if limiter is None:
+        limiter = _IpRateLimiter()
+        request.app.state.verify_rate_limiter = limiter
+    return limiter
+
+
+# ---------------------------------------------------------------------------
+# Auth & tolerant multipart parsing helpers
+# ---------------------------------------------------------------------------
+
+
+def _extract_bearer(authorization: str | None) -> str | None:
+    if not authorization:
+        return None
+    parts = authorization.strip().split(" ", 1)
+    if len(parts) == 2 and parts[0].lower() == "bearer" and parts[1].strip():
+        return parts[1].strip()
+    return None
+
+
+def _resolve_admin_from_header(
+    authorization: str | None,
+    db: Session,
+    *,
+    strict: bool,
+) -> Admin | None:
+    """Resolve Admin from Authorization header.
+
+    When strict=True (caller requested admin-only features):
+      - Missing token -> raises 403 ADMIN_REQUIRED
+      - Invalid/expired token -> raises 401 TOKEN_EXPIRED / TOKEN_INVALID
+    When strict=False (kiosk normal flow):
+      - Returns Admin if valid, None if missing or broken (never breaks kiosk).
+    """
+    token = _extract_bearer(authorization)
+    if not token:
+        if strict:
+            raise AppError(403, "ADMIN_REQUIRED", "Mode pengujian memerlukan login admin.")
+        return None
+
+    try:
+        payload = decode_token(token)
+        admin_id = payload.get("sub")
+        if admin_id is None:
+            raise AppError(401, "TOKEN_INVALID", "Sesi admin tidak valid.")
+        admin = db.get(Admin, int(admin_id))
+        if admin is None:
+            raise AppError(401, "TOKEN_INVALID", "Sesi admin tidak valid.")
+        return admin
+    except AppError as exc:
+        if strict:
+            if exc.code == "TOKEN_EXPIRED":
+                raise AppError(
+                    401,
+                    "TOKEN_EXPIRED",
+                    "Sesi admin berakhir. Login ulang untuk Mode Pengujian.",
+                ) from exc
+            raise
+        return None
+    except (ValueError, TypeError) as exc:
+        if strict:
+            raise AppError(401, "TOKEN_INVALID", "Sesi admin tidak valid.") from exc
+        return None
+
+
+def _clean_optional_str(value: str | None) -> str | None:
+    if value is None:
+        return None
+    stripped = value.strip()
+    if not stripped or stripped.lower() in {"undefined", "null"}:
+        return None
+    return stripped
+
+
+def _parse_bool_flag(value: str | None) -> bool:
+    cleaned = _clean_optional_str(value)
+    if cleaned is None:
+        return False
+    low = cleaned.lower()
+    if low in {"true", "1", "yes"}:
+        return True
+    if low in {"false", "0", "no"}:
+        return False
+    raise AppError(422, "VALIDATION_ERROR", f"dry_run tidak valid: {value}")
+
+
+def _parse_optional_enum(
+    value: str | None,
+    allowed: frozenset[str],
+    field_name: str,
+) -> str | None:
+    cleaned = _clean_optional_str(value)
+    if cleaned is None:
+        return None
+    normalized = cleaned.upper()
+    if normalized not in allowed:
+        raise AppError(422, "VALIDATION_ERROR", f"{field_name} tidak valid: {cleaned}")
+    return normalized
+
+
+def _parse_optional_int(
+    value: str | None,
+    field_name: str,
+    *,
+    allowed: frozenset[int] | None = None,
+    positive_only: bool = False,
+) -> int | None:
+    cleaned = _clean_optional_str(value)
+    if cleaned is None:
+        return None
+    try:
+        parsed = int(cleaned)
+    except ValueError as exc:
+        raise AppError(422, "VALIDATION_ERROR", f"{field_name} harus berupa angka.") from exc
+    if allowed is not None and parsed not in allowed:
+        raise AppError(422, "VALIDATION_ERROR", f"{field_name} tidak valid: {parsed}")
+    if positive_only and parsed <= 0:
+        raise AppError(422, "VALIDATION_ERROR", f"{field_name} harus > 0.")
+    return parsed
+
+
+def _build_debug_payload(result: VerificationResult) -> dict:
+    payload: dict = {
+        "timings": asdict(result.timings),
+        "match_distance": result.match_distance,
+        "consistency_max_dist": result.consistency_max_dist,
+        "challenge_kind": result.challenge_kind,
+    }
+    if result.liveness is not None:
+        payload["liveness"] = {
+            "passed": result.liveness.passed,
+            "reason": result.liveness.reason,
+            "events": list(result.liveness.events),
+            "metrics": serialize_liveness_metrics(result.liveness.metrics),
+        }
+    return payload
+
+
+def _save_debug_clip_if_enabled(
+    raw: bytes,
+    challenge_kind: str | None,
+    scenario: str | None,
+) -> None:
+    if settings.APP_ENV.lower() != "dev" or not settings.SAVE_DEBUG_VIDEOS:
+        return
+    try:
+        out_dir = Path(settings.DEBUG_VIDEO_DIR)
+        out_dir.mkdir(parents=True, exist_ok=True)
+        stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
+        kind_tag = challenge_kind or "unknown"
+        scen_tag = scenario or "kiosk"
+        (out_dir / f"{stamp}_{kind_tag}_{scen_tag}.mp4").write_bytes(raw)
+    except OSError as exc:
+        logger.warning("Failed to save debug video clip: %s", exc)
+
+
+# ---------------------------------------------------------------------------
+# Endpoints
+# ---------------------------------------------------------------------------
+
+
+@router.post("/challenge", response_model=ChallengeResponse)
+def request_challenge(
+    body: ChallengeRequest,
+    request: Request,
+    authorization: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+    _device=Depends(require_device_key),
+) -> ChallengeResponse:
+    """Issue a single-use active liveness challenge for kiosk attendance."""
+    challenge_store = getattr(request.app.state, "challenge_store", None)
+    if challenge_store is None:
+        raise AppError(503, "INTERNAL_ERROR", "Layanan challenge belum siap.")
+
+    effective_force_kind: ChallengeKind | None = None
+    if body.force_kind is not None:
+        # Per § 9.5 D10: without Bearer silently ignore force_kind;
+        # with invalid/expired Bearer raise 401 so admin knows session expired.
+        has_bearer = _extract_bearer(authorization) is not None
+        if has_bearer:
+            admin = _resolve_admin_from_header(authorization, db, strict=True)
+            if admin is not None:
+                effective_force_kind = body.force_kind
+
+    challenge = challenge_store.create(
+        body.type,
+        force_kind=effective_force_kind,
+        mode=settings.CHALLENGE_MODE,
+        ttl_seconds=settings.CHALLENGE_TTL_SECONDS,
+        window_seconds=max(1, int(round(settings.LIVENESS_WINDOW_SECONDS))),
+    )
+
+    return ChallengeResponse(
+        challenge_id=challenge.challenge_id,
+        kind=challenge.kind,
+        sequence=list(challenge.sequence) if challenge.sequence else None,
+        instruction=challenge.instruction,
+        window_seconds=challenge.window_seconds,
+        expires_at=to_wib_iso(challenge.expires_at) or "",
+    )
+
+
+@router.post("/verify", response_model=VerifyResponse)
+def verify_attendance(
+    request: Request,
+    challenge_id: str = Form(...),
+    video: UploadFile = File(...),
+    dry_run: str | None = Form(default=None),
+    scenario: str | None = Form(default=None),
+    variant: str | None = Form(default=None),
+    lighting: str | None = Form(default=None),
+    distance_cm: str | None = Form(default=None),
+    subject_employee_id: str | None = Form(default=None),
+    note: str | None = Form(default=None),
+    authorization: str | None = Header(default=None),
+    db: Session = Depends(get_db),
+    _device=Depends(require_device_key),
+) -> VerifyResponse:
+    """Verify uploaded liveness clip, match face identity, and record attendance."""
+    dry_run_bool = _parse_bool_flag(dry_run)
+    parsed_scenario = _parse_optional_enum(scenario, _VALID_SCENARIOS, "scenario")
+    parsed_variant = _parse_optional_enum(variant, _VALID_VARIANTS, "variant")
+    parsed_lighting = _parse_optional_enum(lighting, _VALID_LIGHTING, "lighting")
+    parsed_distance = _parse_optional_int(
+        distance_cm, "distance_cm", allowed=_VALID_DISTANCES
+    )
+    parsed_subject_id = _parse_optional_int(
+        subject_employee_id, "subject_employee_id", positive_only=True
+    )
+    parsed_note = _clean_optional_str(note)
+
+    if parsed_variant is not None:
+        if parsed_scenario is None:
+            raise AppError(
+                422,
+                "VALIDATION_ERROR",
+                "scenario wajib diisi ketika variant diberikan.",
+            )
+        if parsed_variant not in _SCENARIO_VARIANTS[parsed_scenario]:
+            raise AppError(
+                422,
+                "VALIDATION_ERROR",
+                f"variant {parsed_variant} tidak cocok dengan scenario {parsed_scenario}.",
+            )
+
+    if parsed_subject_id is not None and db.get(Employee, parsed_subject_id) is None:
+        raise AppError(
+            422,
+            "VALIDATION_ERROR",
+            f"Karyawan dengan ID {parsed_subject_id} tidak ditemukan.",
+        )
+
+    is_trial = any(
+        val is not None
+        for val in (
+            parsed_scenario,
+            parsed_variant,
+            parsed_lighting,
+            parsed_distance,
+            parsed_subject_id,
+            parsed_note,
+        )
+    )
+    uses_admin_features = dry_run_bool or is_trial
+
+    # D10: validate admin JWT strictly only when admin features are requested
+    admin = _resolve_admin_from_header(authorization, db, strict=uses_admin_features)
+
+    # Rate limit non-admin kiosk requests per client IP
+    if admin is None:
+        client_ip = request.client.host if request.client else "unknown"
+        limiter = _get_rate_limiter(request)
+        if not limiter.check_and_record(client_ip, settings.VERIFY_RATE_LIMIT_PER_MIN):
+            raise AppError(
+                429,
+                "RATE_LIMITED",
+                "Terlalu banyak permintaan verifikasi. Tunggu sebentar.",
+            )
+
+    challenge_store = getattr(request.app.state, "challenge_store", None)
+    if challenge_store is None:
+        raise AppError(503, "INTERNAL_ERROR", "Layanan challenge belum siap.")
+
+    # Read bounded video bytes (avoid memory spike on oversized uploads)
+    max_bytes = settings.MAX_VIDEO_MB * 1024 * 1024
+    raw = video.file.read(max_bytes + 1)
+
+    # Reject clearly unsupported type or oversized files before consuming challenge
+    try:
+        if len(raw) > 0:
+            validate_video_upload(
+                video.filename,
+                video.content_type,
+                len(raw),
+                max_video_mb=settings.MAX_VIDEO_MB,
+            )
+    except VideoValidationError as exc:
+        if exc.status_code in (413, 415):
+            raise AppError(exc.status_code, exc.code, exc.detail) from exc
+
+    pipeline = VerificationPipeline(
+        detector=getattr(request.app.state, "detector", None),
+        landmark_extractor=getattr(request.app.state, "landmark_extractor", None),
+        recognizer=getattr(request.app.state, "recognizer", None),
+        embedding_cache=getattr(request.app.state, "embedding_cache", None),
+        challenge_store=challenge_store,
+        settings=settings,
+    )
+
+    try:
+        result = pipeline.verify_bytes(
+            challenge_id=challenge_id.strip(),
+            video_source=raw,
+            filename=video.filename,
+            content_type=video.content_type,
+            size_bytes=len(raw),
+        )
+    except VideoValidationError as exc:
+        if exc.status_code in (413, 415):
+            raise AppError(exc.status_code, exc.code, exc.detail) from exc
+        result = VerificationResult(
+            accepted=False,
+            reason="VIDEO_INVALID",
+            is_valid_trial=False,
+            timings=PipelineTimings(),
+        )
+
+    _save_debug_clip_if_enabled(raw, result.challenge_kind, parsed_scenario)
+
+    include_debug = settings.APP_ENV.lower() == "dev" or dry_run_bool
+    debug_payload = _build_debug_payload(result) if include_debug else None
+
+    trial_kwargs = {
+        "is_trial": is_trial,
+        "scenario": parsed_scenario,
+        "variant": parsed_variant,
+        "lighting": parsed_lighting,
+        "distance_cm": parsed_distance,
+        "subject_employee_id": parsed_subject_id,
+        "note": parsed_note,
+    }
+
+    if not result.accepted or result.employee_id is None:
+        write_verification_attempt(db, result, **trial_kwargs)
+        reason_code = result.reason or "FACE_INCONSISTENT"
+        return VerifyResponse(
+            status="rejected",
+            reason=reason_code,  # type: ignore[arg-type]
+            message=_REASON_MESSAGES.get(reason_code, "Verifikasi gagal. Silakan ulangi."),
+            employee=None,
+            attendance=None,
+            debug=debug_payload,
+        )
+
+    # Confirm employee exists and is still active in DB
+    employee = db.get(Employee, result.employee_id)
+    if employee is None or not employee.is_active:
+        write_verification_attempt(
+            db,
+            result,
+            accepted_override=False,
+            reason_override="FACE_NOT_REGISTERED",
+            **trial_kwargs,
+        )
+        return VerifyResponse(
+            status="rejected",
+            reason="FACE_NOT_REGISTERED",
+            message=_REASON_MESSAGES["FACE_NOT_REGISTERED"],
+            employee=None,
+            attendance=None,
+            debug=debug_payload,
+        )
+
+    att_type = result.attendance_type or "check_in"
+
+    # dry_run skips DB attendance_records write & check-in/out duplicate rules
+    if dry_run_bool:
+        write_verification_attempt(db, result, **trial_kwargs)
+        now = now_utc()
+        msg = (
+            "Absen masuk berhasil (uji coba)"
+            if att_type == "check_in"
+            else "Absen pulang berhasil (uji coba)"
+        )
+        return VerifyResponse(
+            status="accepted",
+            reason=None,
+            message=msg,
+            employee=AttendanceEmployeeOut(
+                id=employee.id,
+                full_name=employee.full_name,
+                employee_code=employee.employee_code,
+            ),
+            attendance=AttendanceRecordOut(
+                type=att_type,
+                at=to_wib_iso(now) or "",
+                work_date=today_wib(),
+            ),
+            debug=debug_payload,
+        )
+
+    # Real attendance write with check-in / check-out rules
+    try:
+        if att_type == "check_in":
+            record = record_check_in(
+                db, employee.id, match_distance=result.match_distance
+            )
+            recorded_at = record.check_in_at
+            success_msg = "Absen masuk berhasil"
+        else:
+            record = record_check_out(
+                db, employee.id, match_distance=result.match_distance
+            )
+            recorded_at = record.check_out_at
+            success_msg = "Absen pulang berhasil"
+    except AppError as exc:
+        if exc.code in ("ALREADY_CHECKED_IN", "ALREADY_CHECKED_OUT", "NOT_CHECKED_IN"):
+            write_verification_attempt(
+                db,
+                result,
+                accepted_override=False,
+                reason_override=exc.code,
+                **trial_kwargs,
+            )
+            # Never leak employee identity on rejected verification
+            return VerifyResponse(
+                status="rejected",
+                reason=exc.code,  # type: ignore[arg-type]
+                message=exc.detail,
+                employee=None,
+                attendance=None,
+                debug=debug_payload,
+            )
+        raise
+
+    write_verification_attempt(db, result, **trial_kwargs)
+    return VerifyResponse(
+        status="accepted",
+        reason=None,
+        message=success_msg,
+        employee=AttendanceEmployeeOut(
+            id=employee.id,
+            full_name=employee.full_name,
+            employee_code=employee.employee_code,
+        ),
+        attendance=AttendanceRecordOut(
+            type=att_type,
+            at=to_wib_iso(recorded_at) or "",
+            work_date=record.work_date,
+        ),
+        debug=debug_payload,
+    )
+
+
+@router.get("/today", response_model=list[TodayAttendanceItem])
+def get_today_attendance(
+    db: Session = Depends(get_db),
+    _device=Depends(require_device_key),
+) -> list[TodayAttendanceItem]:
+    """Return today's WIB attendance status for all active employees."""
+    rows = get_today_attendance_summary(db)
+    return [TodayAttendanceItem(**row) for row in rows]
+

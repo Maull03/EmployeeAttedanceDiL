@@ -1,5 +1,7 @@
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 
+import { currentMonthWIB } from '@/lib/time';
+
 interface MonthPickerProps {
   value: string; // YYYY-MM
   onChange: (month: string) => void;
@@ -28,8 +30,7 @@ function addMonth(value: string, delta: number): string {
 }
 
 export function MonthPicker({ value, onChange }: MonthPickerProps) {
-  const now = new Date();
-  const currentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const currentMonth = currentMonthWIB();
   const isCurrentMonth = value === currentMonth;
 
   return (

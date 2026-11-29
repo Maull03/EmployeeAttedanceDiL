@@ -56,8 +56,8 @@ export async function verifyAttendance(
   return res.data;
 }
 
-/** Status absensi hari ini (opsional untuk layar utama). */
-export async function getTodayAttendance(): Promise<TodayAttendance> {
-  const res = await apiClient.get<TodayAttendance>('/attendance/today');
+/** Status absensi hari ini untuk seluruh karyawan aktif (kiosk). */
+export async function getTodayAttendance(): Promise<TodayAttendance[]> {
+  const res = await apiClient.get<TodayAttendance[]>('/attendance/today');
   return res.data;
 }

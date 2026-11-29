@@ -60,12 +60,12 @@ export async function registerFace(
 
   for (const image of images) {
     // React Native FormData menerima objek { uri, name, type }
-    formData.append('images[]', {
+    formData.append('images', {
       uri: image.uri,
       name: `face_${image.pose}.jpg`,
       type: 'image/jpeg',
     } as unknown as Blob);
-    formData.append('poses[]', image.pose);
+    formData.append('poses', image.pose);
   }
 
   formData.append('replace', String(replace));
