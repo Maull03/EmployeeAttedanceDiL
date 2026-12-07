@@ -14,13 +14,11 @@ class EmbeddingCache:
     """Holds a matrix of all embeddings for active employees."""
 
     def __init__(self) -> None:
-        # (N, 512) float32 matrix
         self._matrix: np.ndarray = np.zeros((0, 512), dtype=np.float32)
-        # Parallel list of employee IDs
         self._employee_ids: list[int] = []
 
     def refresh(self, db: Session) -> None:
-        """Reload all embeddings from DB for active employees."""
+        """Reload embeddings from DB for all active employees."""
         rows = (
             db.query(FaceEmbedding)
             .join(Employee, FaceEmbedding.employee_id == Employee.id)
@@ -49,13 +47,12 @@ class EmbeddingCache:
     def find_best_match(
         self, query: np.ndarray, threshold: float
     ) -> tuple[int | None, float | None]:
-        """Return (employee_id, distance) of best match, or (None, None) if below threshold."""
+        """Return `(employee_id, distance)` for nearest match within `threshold`."""
         if self._matrix.shape[0] == 0:
             return None, None
 
-        # Euclidean distances to all stored embeddings
-        diffs = self._matrix - query  # (N, 512)
-        dists = np.linalg.norm(diffs, axis=1)  # (N,)
+        diffs = self._matrix - query
+        dists = np.linalg.norm(diffs, axis=1)
 
         best_idx = int(np.argmin(dists))
         best_dist = float(dists[best_idx])

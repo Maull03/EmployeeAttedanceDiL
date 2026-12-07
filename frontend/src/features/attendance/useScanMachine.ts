@@ -12,7 +12,15 @@ import { useCallback, useRef, useState } from 'react';
 import { File } from 'expo-file-system';
 import type { CameraView } from 'expo-camera';
 
-import { requestChallenge, verifyAttendance } from '@/api/attendance';
+import {
+  requestChallenge,
+  verifyAttendance,
+} from '@/api/attendance';
+import {
+  VERIFY_TIMEOUT_MS,
+  createScanRequestId,
+  formatVerifyError,
+} from '@/features/attendance/scanDiagnostics';
 import type {
   ChallengeResponse,
   VerifyResponse,
@@ -70,6 +78,7 @@ export function useScanMachine(attendanceType: AttendanceType = 'check_in'): Use
   const videoUriRef = useRef<string | null>(null);
   const activeCameraRef = useRef<CameraView | null>(null);
   const cancelledRef = useRef(false);
+  const inFlightRef = useRef(false);
 
   const currentAttendanceType = state.attendanceTypeOverride ?? attendanceType;
 
@@ -87,6 +96,7 @@ export function useScanMachine(attendanceType: AttendanceType = 'check_in'): Use
   const reset = useCallback(
     (partial?: Partial<ScanMachineState>) => {
       clearCountdown();
+      inFlightRef.current = false;
       setState((prev) => ({
         ...prev,
         state: 'idle',
@@ -112,6 +122,7 @@ export function useScanMachine(attendanceType: AttendanceType = 'check_in'): Use
 
   const cancel = useCallback(() => {
     cancelledRef.current = true;
+    inFlightRef.current = false;
     try {
       activeCameraRef.current?.stopRecording();
     } catch {
@@ -127,6 +138,7 @@ export function useScanMachine(attendanceType: AttendanceType = 'check_in'): Use
 
   const backToIdle = useCallback(() => {
     cancelledRef.current = true;
+    inFlightRef.current = false;
     if (videoUriRef.current) {
       try { new File(videoUriRef.current).delete(); } catch { /* ignore */ }
       videoUriRef.current = null;
@@ -136,9 +148,15 @@ export function useScanMachine(attendanceType: AttendanceType = 'check_in'): Use
 
   const start = useCallback(
     (cameraRef: React.RefObject<CameraView | null>, typeOverride?: AttendanceType) => {
+      if (inFlightRef.current) {
+        return;
+      }
+      inFlightRef.current = true;
       cancelledRef.current = false;
       activeCameraRef.current = cameraRef.current;
+      const reqId = createScanRequestId();
       const effectiveType = typeOverride ?? currentAttendanceType;
+      console.info('[scan] stage=start', { reqId, type: effectiveType, timeoutMs: VERIFY_TIMEOUT_MS });
       // ── 1. requestingChallenge ──────────────────────────────
       setState((prev) => ({
         ...prev,
@@ -157,9 +175,14 @@ export function useScanMachine(attendanceType: AttendanceType = 'check_in'): Use
           ? { force_kind: tmState.config.force_kind }
           : {}),
       };
-      requestChallenge(challengePayload)
+      requestChallenge(challengePayload, reqId)
         .then((challenge) => {
           if (cancelledRef.current) return;
+          console.info('[scan] stage=challenge_ok', {
+            reqId,
+            kind: challenge.kind,
+            windowSeconds: challenge.window_seconds,
+          });
           // ── 2. preparing — hitung mundur 3-2-1 ───────────
           setState((prev) => ({
             ...prev,
@@ -202,15 +225,14 @@ export function useScanMachine(attendanceType: AttendanceType = 'check_in'): Use
                 return;
               }
 
+              const recStartMs = Date.now();
               cameraRef.current
                 .recordAsync({
                   maxDuration: windowSeconds,
-                  // @ts-expect-error – expo-camera SDK 58 videoQuality prop
-                  videoQuality: '480p',
-                  mute: true,
                 })
                 .then(async (recording) => {
                   clearCountdown();
+                  const recMs = Date.now() - recStartMs;
                   if (cancelledRef.current) {
                     if (recording?.uri) {
                       try { new File(recording.uri).delete(); } catch { /* ignore */ }
@@ -223,10 +245,12 @@ export function useScanMachine(attendanceType: AttendanceType = 'check_in'): Use
                   }
 
                   videoUriRef.current = recording.uri;
+                  console.info('[scan] stage=recording_done', { reqId, recMs });
 
                   // ── 4. uploading ───────────────────────────
                   setState((prev) => ({ ...prev, state: 'uploading' }));
 
+                  const uploadStartMs = Date.now();
                   try {
                     // Baca config test mode secara langsung (getState = no hook)
                     const testMode = useTestModeStore.getState();
@@ -247,7 +271,15 @@ export function useScanMachine(attendanceType: AttendanceType = 'check_in'): Use
                       challenge.challenge_id,
                       recording.uri,
                       extraFields,
+                      reqId,
                     );
+                    const roundTripMs = Date.now() - uploadStartMs;
+                    console.info('[scan] stage=verify_response', {
+                      reqId,
+                      roundTripMs,
+                      status: result.status,
+                      reason: result.reason,
+                    });
 
                     // Hapus file video setelah upload (D6)
                     try { new File(recording.uri).delete(); } catch { /* ignore */ }
@@ -263,29 +295,35 @@ export function useScanMachine(attendanceType: AttendanceType = 'check_in'): Use
                     }
 
                     // ── 5. result ──────────────────────────
+                    inFlightRef.current = false;
                     setState((prev) => ({
                       ...prev,
                       state: 'result',
                       verifyResult: result,
                     }));
                   } catch (err: unknown) {
+                    const roundTripMs = Date.now() - uploadStartMs;
                     try { new File(recording.uri).delete(); } catch { /* ignore */ }
                     videoUriRef.current = null;
                     if (cancelledRef.current) return;
 
-                    const respData = (
-                      err as {
-                        response?: {
-                          data?: { reason?: AttendanceReason; detail?: string };
-                        };
-                      }
-                    )?.response?.data;
-                    const reason = respData?.reason;
-                    const detail = respData?.detail;
-                    const msg = reason
-                      ? (REASON_MESSAGES[reason] ?? detail ?? 'Verifikasi gagal. Silakan ulangi.')
-                      : (detail ?? 'Gagal terhubung ke server. Periksa jaringan.');
-                    reset({ errorMessage: msg });
+                    const axErr = err as {
+                      code?: string;
+                      message?: string;
+                      response?: {
+                        status?: number;
+                        data?: { reason?: AttendanceReason; detail?: string };
+                      };
+                    };
+                    console.warn('[scan] stage=verify_error', {
+                      reqId,
+                      roundTripMs,
+                      code: axErr?.code,
+                      httpStatus: axErr?.response?.status,
+                      message: axErr?.message,
+                    });
+
+                    reset({ errorMessage: formatVerifyError(err, reqId, REASON_MESSAGES) });
                   }
                 })
                 .catch(() => {
@@ -300,11 +338,19 @@ export function useScanMachine(attendanceType: AttendanceType = 'check_in'): Use
         })
         .catch((err: unknown) => {
           if (cancelledRef.current) return;
-          const detail = (
-            err as { response?: { data?: { detail?: string } } }
-          )?.response?.data?.detail;
+          const axErr = err as {
+            code?: string;
+            message?: string;
+            response?: { status?: number; data?: { detail?: string } };
+          };
+          console.warn('[scan] stage=challenge_error', {
+            reqId,
+            code: axErr?.code,
+            httpStatus: axErr?.response?.status,
+          });
+          const detail = axErr?.response?.data?.detail;
           reset({
-            errorMessage: detail ?? 'Gagal mendapatkan challenge. Periksa koneksi.',
+            errorMessage: detail ?? `Gagal mendapatkan challenge. Periksa koneksi. [${reqId}]`,
           });
         });
     },

@@ -1,4 +1,4 @@
-"""Evaluation & 168-trial experiment request / response schemas."""
+"""Request and response schemas for evaluation trials and biometric metrics."""
 from __future__ import annotations
 
 from typing import Any, Literal

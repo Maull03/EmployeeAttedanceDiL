@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 
 class AppError(Exception):
-    """Raise this to return a structured error response."""
+    """Domain or HTTP-level exception serialized as `{detail, code}`."""
 
     def __init__(self, status_code: int, code: str, detail: str) -> None:
         super().__init__(detail)

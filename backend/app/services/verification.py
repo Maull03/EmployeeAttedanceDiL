@@ -1,6 +1,7 @@
-"""End-to-end verification pipeline: Challenge -> Video -> YOLO -> Landmarks -> Liveness -> FaceNet -> Match."""
+"""Verification pipeline orchestrating video decode, detection, landmarks, liveness, and matching."""
 from __future__ import annotations
 
+import logging
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -39,10 +40,12 @@ VerificationReason = Literal[
     "FACE_NOT_REGISTERED",
 ]
 
+logger = logging.getLogger(__name__)
+
 
 @dataclass(frozen=True)
 class PipelineTimings:
-    """CPU execution timings (ms) and effective processed FPS."""
+    """CPU execution timings (ms), frame counts, and effective processed FPS."""
 
     decode_ms: int = 0
     yolo_ms: int = 0
@@ -52,6 +55,10 @@ class PipelineTimings:
     match_ms: int = 0
     total_ms: int = 0
     effective_fps: float = 0.0
+    frames_decoded: int = 0
+    frames_with_face: int = 0
+    video_duration_s: float | None = None
+    video_resolution: str | None = None
 
 
 @dataclass(frozen=True)
@@ -94,7 +101,6 @@ def _select_frontal_frames(
     ]
     pool = frontal if frontal else observations
 
-    # Rank by smallest |yaw|, largest bounding box area, highest detection confidence
     ranked = sorted(
         pool,
         key=lambda o: (
@@ -107,7 +113,7 @@ def _select_frontal_frames(
     if len(ranked) <= max_frames:
         return ranked
 
-    # Prefer frames spread apart in time when enough candidates exist
+    # Space selected frames across the clip so embedding averaging damps single-frame pose noise.
     selected: list[_FrameObservation] = []
     min_gap_s = 0.4
     for cand in ranked:
@@ -153,12 +159,15 @@ class VerificationPipeline:
         filename: str | None = "clip.mp4",
         content_type: str | None = "video/mp4",
         size_bytes: int | None = None,
+        request_id: str | None = None,
     ) -> VerificationResult:
         """Validate upload, persist temporarily, run pipeline, and always clean temp file."""
+        req_tag = request_id or "-"
         t_start = time.perf_counter()
 
         challenge = self._challenge_store.consume(challenge_id)
         if challenge is None:
+            logger.info("[req=%s] stage=challenge_consume result=CHALLENGE_EXPIRED", req_tag)
             return VerificationResult(
                 accepted=False,
                 reason="CHALLENGE_EXPIRED",
@@ -186,6 +195,7 @@ class VerificationPipeline:
                 attendance_type=challenge.attendance_type,
                 window_seconds=float(challenge.window_seconds),
                 t_start=t_start,
+                request_id=req_tag,
             )
 
     def verify_file(
@@ -193,12 +203,15 @@ class VerificationPipeline:
         *,
         challenge_id: str,
         video_path: str | Path,
+        request_id: str | None = None,
     ) -> VerificationResult:
         """Run verification directly on a local MP4 file (does not delete caller's file)."""
+        req_tag = request_id or "-"
         t_start = time.perf_counter()
 
         challenge = self._challenge_store.consume(challenge_id)
         if challenge is None:
+            logger.info("[req=%s] stage=challenge_consume result=CHALLENGE_EXPIRED", req_tag)
             return VerificationResult(
                 accepted=False,
                 reason="CHALLENGE_EXPIRED",
@@ -213,6 +226,7 @@ class VerificationPipeline:
             attendance_type=challenge.attendance_type,
             window_seconds=float(challenge.window_seconds),
             t_start=t_start,
+            request_id=req_tag,
         )
 
     def _verify_decoded_path(
@@ -224,8 +238,9 @@ class VerificationPipeline:
         attendance_type: AttendanceType,
         window_seconds: float,
         t_start: float,
+        request_id: str = "-",
     ) -> VerificationResult:
-        # 1. Decode video
+        logger.info("[req=%s] stage=decode_started", request_id)
         t_dec0 = time.perf_counter()
         try:
             decoded: DecodedVideo = decode_video(
@@ -233,8 +248,15 @@ class VerificationPipeline:
                 max_duration_s=window_seconds + self._settings.WINDOW_TOLERANCE_SECONDS,
                 max_side=self._settings.FRAME_MAX_SIDE,
             )
-        except VideoValidationError:
+        except VideoValidationError as exc:
+            decode_ms = int((time.perf_counter() - t_dec0) * 1000)
             total_ms = int((time.perf_counter() - t_start) * 1000)
+            logger.info(
+                "[req=%s] stage=decode_failed decode_ms=%d reason=%s",
+                request_id,
+                decode_ms,
+                exc.code,
+            )
             return VerificationResult(
                 accepted=False,
                 reason="VIDEO_INVALID",
@@ -242,17 +264,28 @@ class VerificationPipeline:
                 challenge_kind=challenge_kind,
                 is_valid_trial=False,
                 timings=PipelineTimings(
-                    decode_ms=int((time.perf_counter() - t_dec0) * 1000),
+                    decode_ms=decode_ms,
                     total_ms=total_ms,
                 ),
             )
         decode_ms = int((time.perf_counter() - t_dec0) * 1000)
+        n_frames = len(decoded.frames)
+        resolution = f"{decoded.width}x{decoded.height}"
+        logger.info(
+            "[req=%s] stage=decode_completed decode_ms=%d frames=%d fps=%.2f duration_s=%.2f res=%s",
+            request_id,
+            decode_ms,
+            n_frames,
+            decoded.fps,
+            decoded.duration_s,
+            resolution,
+        )
 
-        # 2. YOLOv8 face detection every YOLO_STRIDE frames
+        logger.info("[req=%s] stage=yolo_started stride=%d", request_id, self._settings.YOLO_STRIDE)
         t_yolo0 = time.perf_counter()
         stride = max(1, int(self._settings.YOLO_STRIDE))
         boxes_by_idx: dict[int, list[FaceBox]] = {}
-        sampled_indices = list(range(0, len(decoded.frames), stride))
+        sampled_indices = list(range(0, n_frames, stride))
         no_face_samples = 0
         multi_face_samples = 0
 
@@ -266,6 +299,14 @@ class VerificationPipeline:
 
         yolo_ms = int((time.perf_counter() - t_yolo0) * 1000)
         n_sampled = max(1, len(sampled_indices))
+        logger.info(
+            "[req=%s] stage=yolo_completed yolo_ms=%d sampled=%d no_face=%d multi_face=%d",
+            request_id,
+            yolo_ms,
+            len(sampled_indices),
+            no_face_samples,
+            multi_face_samples,
+        )
 
         if no_face_samples >= max(1, int(np.ceil(n_sampled * 0.9))):
             total_ms = int((time.perf_counter() - t_start) * 1000)
@@ -278,7 +319,10 @@ class VerificationPipeline:
                     decode_ms=decode_ms,
                     yolo_ms=yolo_ms,
                     total_ms=total_ms,
-                    effective_fps=round(len(decoded.frames) / max(1e-6, total_ms / 1000.0), 2),
+                    effective_fps=round(n_frames / max(1e-6, total_ms / 1000.0), 2),
+                    frames_decoded=n_frames,
+                    video_duration_s=round(decoded.duration_s, 3),
+                    video_resolution=resolution,
                 ),
             )
 
@@ -293,15 +337,19 @@ class VerificationPipeline:
                     decode_ms=decode_ms,
                     yolo_ms=yolo_ms,
                     total_ms=total_ms,
-                    effective_fps=round(len(decoded.frames) / max(1e-6, total_ms / 1000.0), 2),
+                    effective_fps=round(n_frames / max(1e-6, total_ms / 1000.0), 2),
+                    frames_decoded=n_frames,
+                    video_duration_s=round(decoded.duration_s, 3),
+                    video_resolution=resolution,
                 ),
             )
 
-        # 3. Extract MediaPipe landmarks across all frames & verify consistency with nearest YOLO box
+        logger.info("[req=%s] stage=landmarks_started frames=%d", request_id, n_frames)
         t_lm0 = time.perf_counter()
         ear_series: list[tuple[float, float | None]] = []
         yaw_series: list[tuple[float, float | None]] = []
         observations: list[_FrameObservation] = []
+        frames_with_face = 0
 
         for idx, frame in enumerate(decoded.frames):
             nearest_yolo_idx = min(sampled_indices, key=lambda s_idx: abs(s_idx - idx))
@@ -318,6 +366,7 @@ class VerificationPipeline:
                 yaw_series.append((frame.timestamp_s, None))
                 continue
 
+            frames_with_face += 1
             ear = compute_ear(lm_frame.points_px)
             yaw = estimate_yaw_deg(
                 lm_frame.points_px,
@@ -328,7 +377,7 @@ class VerificationPipeline:
             ear_series.append((frame.timestamp_s, ear))
             yaw_series.append((frame.timestamp_s, yaw))
 
-            # Only collect frontal-candidate observations on frames with an exact YOLO box
+            # Restrict embedding candidates to YOLO-sampled frames so crops align with exact detections.
             if idx in boxes_by_idx and len(boxes_by_idx[idx]) == 1:
                 observations.append(
                     _FrameObservation(
@@ -341,8 +390,15 @@ class VerificationPipeline:
                 )
 
         landmarks_ms = int((time.perf_counter() - t_lm0) * 1000)
+        logger.info(
+            "[req=%s] stage=landmarks_completed landmarks_ms=%d frames_with_face=%d",
+            request_id,
+            landmarks_ms,
+            frames_with_face,
+        )
 
-        # 4. Active liveness check (MUST pass before calling FaceNet)
+        # Gate identity matching behind liveness so failed attempts never run FaceNet.
+        logger.info("[req=%s] stage=liveness_started kind=%s", request_id, challenge_kind)
         t_live0 = time.perf_counter()
         liveness_res = evaluate_liveness(
             challenge_kind=challenge_kind,
@@ -358,6 +414,13 @@ class VerificationPipeline:
             yaw_threshold_deg=self._settings.YAW_THRESHOLD_DEG,
         )
         liveness_ms = int((time.perf_counter() - t_live0) * 1000)
+        logger.info(
+            "[req=%s] stage=liveness_completed liveness_ms=%d passed=%s reason=%s",
+            request_id,
+            liveness_ms,
+            liveness_res.passed,
+            liveness_res.reason,
+        )
 
         if not liveness_res.passed:
             total_ms = int((time.perf_counter() - t_start) * 1000)
@@ -373,11 +436,14 @@ class VerificationPipeline:
                     landmarks_ms=landmarks_ms,
                     liveness_ms=liveness_ms,
                     total_ms=total_ms,
-                    effective_fps=round(len(decoded.frames) / max(1e-6, total_ms / 1000.0), 2),
+                    effective_fps=round(n_frames / max(1e-6, total_ms / 1000.0), 2),
+                    frames_decoded=n_frames,
+                    frames_with_face=frames_with_face,
+                    video_duration_s=round(decoded.duration_s, 3),
+                    video_resolution=resolution,
                 ),
             )
 
-        # 5. Select up to 3 frontal frames and extract FaceNet 512-d embeddings
         selected_obs = _select_frontal_frames(
             observations,
             frontal_yaw_max_deg=self._settings.FRONTAL_YAW_MAX_DEG,
@@ -397,10 +463,15 @@ class VerificationPipeline:
                     landmarks_ms=landmarks_ms,
                     liveness_ms=liveness_ms,
                     total_ms=total_ms,
-                    effective_fps=round(len(decoded.frames) / max(1e-6, total_ms / 1000.0), 2),
+                    effective_fps=round(n_frames / max(1e-6, total_ms / 1000.0), 2),
+                    frames_decoded=n_frames,
+                    frames_with_face=frames_with_face,
+                    video_duration_s=round(decoded.duration_s, 3),
+                    video_resolution=resolution,
                 ),
             )
 
+        logger.info("[req=%s] stage=facenet_started selected=%d", request_id, len(selected_obs))
         t_fn0 = time.perf_counter()
         embeddings: list[np.ndarray] = []
         for obs in selected_obs:
@@ -411,8 +482,9 @@ class VerificationPipeline:
             )
             embeddings.append(emb)
         facenet_ms = int((time.perf_counter() - t_fn0) * 1000)
+        logger.info("[req=%s] stage=facenet_completed facenet_ms=%d", request_id, facenet_ms)
 
-        # 6. Consistency + Euclidean matching
+        logger.info("[req=%s] stage=match_started", request_id)
         t_match0 = time.perf_counter()
         outcome = match_embeddings(
             embeddings,
@@ -421,6 +493,13 @@ class VerificationPipeline:
         )
         match_ms = int((time.perf_counter() - t_match0) * 1000)
         total_ms = int((time.perf_counter() - t_start) * 1000)
+        logger.info(
+            "[req=%s] stage=match_completed match_ms=%d matched=%s reason=%s",
+            request_id,
+            match_ms,
+            outcome.matched,
+            outcome.reason,
+        )
 
         timings = PipelineTimings(
             decode_ms=decode_ms,
@@ -430,7 +509,11 @@ class VerificationPipeline:
             facenet_ms=facenet_ms,
             match_ms=match_ms,
             total_ms=total_ms,
-            effective_fps=round(len(decoded.frames) / max(1e-6, total_ms / 1000.0), 2),
+            effective_fps=round(n_frames / max(1e-6, total_ms / 1000.0), 2),
+            frames_decoded=n_frames,
+            frames_with_face=frames_with_face,
+            video_duration_s=round(decoded.duration_s, 3),
+            video_resolution=resolution,
         )
 
         return VerificationResult(

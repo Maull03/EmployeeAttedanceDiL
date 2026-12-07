@@ -41,7 +41,8 @@
       [
         "expo-camera",
         {
-          "cameraPermission": "Kamera dipakai untuk memindai wajah saat absensi."
+          "cameraPermission": "Kamera dipakai untuk memindai wajah saat absensi.",
+          "recordAudioAndroid": false
         }
       ],
       [

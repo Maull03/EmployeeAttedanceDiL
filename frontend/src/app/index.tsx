@@ -21,7 +21,9 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { getTodayAttendance } from '@/api/attendance';
 import { getHealth } from '@/api/health';
+import { getErrorMessage } from '@/lib/errors';
 import { useAttendanceTypeStore } from '@/store/attendanceType';
+import { useSettingsStore } from '@/store/settings';
 import { useTestModeStore } from '@/store/testMode';
 
 function getWIBTime(): { time: string; date: string } {
@@ -54,6 +56,7 @@ export default function HomeScreen() {
   const toggleType = useAttendanceTypeStore((s) => s.toggle);
   const testMode = useTestModeStore((s) => s.isActive);
   const testConfig = useTestModeStore((s) => s.config);
+  const baseUrl = useSettingsStore((s) => s.baseUrl);
 
   // Update jam setiap detik
   useEffect(() => {
@@ -62,8 +65,12 @@ export default function HomeScreen() {
   }, []);
 
   // Status server
-  const { data: health, isError: serverDown } = useQuery({
-    queryKey: ['health'],
+  const {
+    data: health,
+    isError: serverDown,
+    error: healthError,
+  } = useQuery({
+    queryKey: ['health', baseUrl],
     queryFn: getHealth,
     refetchInterval: 30_000,
     retry: 1,
@@ -194,9 +201,15 @@ export default function HomeScreen() {
       </TouchableOpacity>
 
       {!serverOk && (
-        <Text style={styles.serverWarning}>
-          Pastikan server menyala dan terhubung ke jaringan yang sama.
-        </Text>
+        <>
+          <Text style={styles.serverWarning}>
+            Pastikan server menyala dan terhubung ke jaringan yang sama.
+          </Text>
+          <Text style={styles.serverDebug}>
+            Target: {baseUrl}
+            {healthError ? ` (${getErrorMessage(healthError)})` : ''}
+          </Text>
+        </>
       )}
     </View>
   );
@@ -304,6 +317,13 @@ const styles = StyleSheet.create({
     fontSize: 13,
     textAlign: 'center',
     maxWidth: 280,
+  },
+  serverDebug: {
+    marginTop: 6,
+    color: 'rgba(255,255,255,0.55)',
+    fontSize: 11,
+    textAlign: 'center',
+    maxWidth: 320,
   },
   // ── Test mode banner ──
   testBanner: {

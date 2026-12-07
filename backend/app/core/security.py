@@ -18,22 +18,12 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=F
 ALGORITHM = "HS256"
 
 
-# ---------------------------------------------------------------------------
-# Password helpers
-# ---------------------------------------------------------------------------
-
-
 def hash_password(plain: str) -> str:
     return bcrypt.hashpw(plain.encode(), bcrypt.gensalt()).decode()
 
 
 def verify_password(plain: str, hashed: str) -> bool:
     return bcrypt.checkpw(plain.encode(), hashed.encode())
-
-
-# ---------------------------------------------------------------------------
-# JWT helpers
-# ---------------------------------------------------------------------------
 
 
 def create_access_token(payload: dict) -> str:
@@ -44,18 +34,13 @@ def create_access_token(payload: dict) -> str:
 
 
 def decode_token(token: str) -> dict:
-    """Return decoded payload or raise AppError."""
+    """Decode and verify a HS256 JWT, raising AppError on expiration or tamper."""
     try:
         return jwt.decode(token, settings.JWT_SECRET, algorithms=[ALGORITHM])
     except jwt.ExpiredSignatureError:
         raise AppError(401, "TOKEN_EXPIRED", "Sesi login telah berakhir. Silakan login ulang.")
     except jwt.PyJWTError:
         raise AppError(401, "TOKEN_INVALID", "Token tidak valid.")
-
-
-# ---------------------------------------------------------------------------
-# FastAPI dependencies
-# ---------------------------------------------------------------------------
 
 
 def require_admin(
@@ -77,9 +62,10 @@ def require_admin(
 
 
 def require_device_key(x_device_key: str | None = Header(default=None)) -> None:
-    """Dependency: validates X-Device-Key header.
+    """Validate the kiosk X-Device-Key header.
 
-    Returns 403 (not 401) on failure — 401 triggers FE token deletion.
+    Returns HTTP 403 rather than 401 on mismatch because 401 clears stored admin
+    JWT credentials on mobile clients sharing the interceptors.
     """
     if x_device_key != settings.DEVICE_API_KEY:
         raise AppError(
@@ -93,7 +79,7 @@ def try_get_admin(
     token: str | None = Depends(oauth2_scheme),
     db: Session = Depends(get_db),
 ) -> "Admin | None":  # type: ignore[name-defined]  # noqa: F821
-    """Return Admin if valid JWT present, else None (does NOT raise)."""
+    """Resolve Admin when a valid bearer token is supplied, otherwise return None."""
     from app.db.models import Admin
 
     if not token:

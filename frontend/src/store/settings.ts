@@ -1,19 +1,27 @@
 import { create } from 'zustand';
 import * as SecureStore from 'expo-secure-store';
 import { API_BASE_URL, DEVICE_KEY } from '../lib/env';
+import { apiClient } from '../api/client';
 
 const KEY_BASE_URL = 'api_base_url';
 const KEY_DEVICE_KEY = 'device_key';
+
+export function normalizeBaseUrl(url: string): string {
+  return url.trim().replace(/\/+$/, '');
+}
 
 interface SettingsState {
   baseUrl: string;
   deviceKey: string;
 
-  /** Perbarui baseUrl di state dan SecureStore. */
+  /** Perbarui baseUrl di state, apiClient, dan SecureStore. */
   setBaseUrl: (url: string) => Promise<void>;
 
-  /** Perbarui deviceKey di state dan SecureStore. */
+  /** Perbarui deviceKey di state, apiClient, dan SecureStore. */
   setDeviceKey: (key: string) => Promise<void>;
+
+  /** Hapus override SecureStore agar kembali memakai nilai .env. */
+  resetSettings: () => Promise<void>;
 
   /**
    * Inisialisasi settings dari SecureStore.
@@ -27,13 +35,27 @@ export const useSettingsStore = create<SettingsState>((set) => ({
   deviceKey: DEVICE_KEY,
 
   setBaseUrl: async (url: string) => {
-    await SecureStore.setItemAsync(KEY_BASE_URL, url);
-    set({ baseUrl: url });
+    const clean = normalizeBaseUrl(url);
+    await SecureStore.setItemAsync(KEY_BASE_URL, clean);
+    apiClient.defaults.baseURL = clean;
+    set({ baseUrl: clean });
   },
 
   setDeviceKey: async (key: string) => {
-    await SecureStore.setItemAsync(KEY_DEVICE_KEY, key);
-    set({ deviceKey: key });
+    const clean = key.trim();
+    await SecureStore.setItemAsync(KEY_DEVICE_KEY, clean);
+    apiClient.defaults.headers.common['X-Device-Key'] = clean;
+    set({ deviceKey: clean });
+  },
+
+  resetSettings: async () => {
+    await Promise.all([
+      SecureStore.deleteItemAsync(KEY_BASE_URL),
+      SecureStore.deleteItemAsync(KEY_DEVICE_KEY),
+    ]);
+    apiClient.defaults.baseURL = API_BASE_URL;
+    apiClient.defaults.headers.common['X-Device-Key'] = DEVICE_KEY;
+    set({ baseUrl: API_BASE_URL, deviceKey: DEVICE_KEY });
   },
 
   initSettings: async () => {
@@ -43,7 +65,7 @@ export const useSettingsStore = create<SettingsState>((set) => ({
     ]);
 
     set({
-      baseUrl: storedBaseUrl ?? API_BASE_URL,
+      baseUrl: storedBaseUrl ? normalizeBaseUrl(storedBaseUrl) : API_BASE_URL,
       deviceKey: storedDeviceKey ?? DEVICE_KEY,
     });
   },

@@ -1,4 +1,4 @@
-"""API v1 router — aggregates all sub-routers."""
+"""Version 1 API router registration."""
 from __future__ import annotations
 
 from fastapi import APIRouter

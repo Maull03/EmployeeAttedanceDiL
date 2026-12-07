@@ -41,11 +41,6 @@ def to_wib_iso(dt: datetime | None) -> str | None:
     return dt.astimezone(_wib_tz()).isoformat()
 
 
-# ---------------------------------------------------------------------------
-# Public service functions
-# ---------------------------------------------------------------------------
-
-
 def get_or_create_today_record(
     db: Session,
     employee_id: int,
@@ -210,7 +205,7 @@ def write_verification_attempt(
     final_accepted = result.accepted if accepted_override is None else accepted_override
     final_reason = result.reason if reason_override is None else reason_override
 
-    # Represent unexecuted pipeline stages accurately as None instead of invented zeroes
+    # Leave unexecuted stages as None so metrics distinguish skipped steps from 0ms work.
     ran_decode = result.reason != "CHALLENGE_EXPIRED"
     ran_yolo = ran_decode and result.reason != "VIDEO_INVALID"
     ran_landmarks_liveness = result.liveness is not None or (

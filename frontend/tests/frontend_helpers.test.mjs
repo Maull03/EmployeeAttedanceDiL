@@ -8,6 +8,11 @@ import {
 } from '../src/lib/time.ts';
 import { REASON_MESSAGES, getReasonMessage } from '../src/constants/messages.ts';
 import { getErrorMessage } from '../src/lib/errors.ts';
+import {
+  VERIFY_TIMEOUT_MS,
+  createScanRequestId,
+  formatVerifyError,
+} from '../src/features/attendance/scanDiagnostics.ts';
 
 test('WIB formatting converts UTC ISO strings to UTC+7 consistently', () => {
   // 2026-11-30T17:30:00Z -> 2026-12-01 00:30 WIB
@@ -63,5 +68,30 @@ test('getErrorMessage extracts FastAPI detail and fallbacks cleanly', () => {
   assert.equal(getErrorMessage(new Error('Network Error')), 'Network Error');
   assert.equal(getErrorMessage('Custom error'), 'Custom error');
   assert.equal(getErrorMessage(null), 'Terjadi kesalahan. Silakan coba lagi.');
+});
+
+test('scan timeout, request ID, and error classification handle disconnects', () => {
+  assert.ok(VERIFY_TIMEOUT_MS >= 45_000);
+  const id1 = createScanRequestId();
+  const id2 = createScanRequestId();
+  assert.ok(id1.startsWith('scan-'));
+  assert.notEqual(id1, id2);
+
+  assert.match(
+    formatVerifyError({ code: 'ECONNABORTED' }, 'scan-t1'),
+    /45 dtk.*scan-t1/,
+  );
+  assert.match(
+    formatVerifyError({ code: 'ERR_NETWORK', message: 'Network Error' }, 'scan-n1'),
+    /ERR_NETWORK.*scan-n1/,
+  );
+  assert.equal(
+    formatVerifyError(
+      { response: { data: { reason: 'LIVENESS_FAILED', detail: 'x' } } },
+      'scan-r1',
+      REASON_MESSAGES,
+    ),
+    REASON_MESSAGES.LIVENESS_FAILED,
+  );
 });
 

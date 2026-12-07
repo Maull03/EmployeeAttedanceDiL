@@ -4,13 +4,16 @@ from __future__ import annotations
 import logging
 import threading
 import time
+import uuid
 from collections import deque
 from dataclasses import asdict
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, File, Form, Header, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, Request, Response, UploadFile
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
+from starlette.requests import ClientDisconnect
 
 from app.core.config import settings
 from app.core.errors import AppError
@@ -70,11 +73,6 @@ _REASON_MESSAGES: dict[str, str] = {
 }
 
 
-# ---------------------------------------------------------------------------
-# Sliding-window IP rate limiter (non-admin verify requests)
-# ---------------------------------------------------------------------------
-
-
 class _IpRateLimiter:
     """Thread-safe per-IP sliding 60-second rate limiter."""
 
@@ -104,11 +102,6 @@ def _get_rate_limiter(request: Request) -> _IpRateLimiter:
         limiter = _IpRateLimiter()
         request.app.state.verify_rate_limiter = limiter
     return limiter
-
-
-# ---------------------------------------------------------------------------
-# Auth & tolerant multipart parsing helpers
-# ---------------------------------------------------------------------------
 
 
 def _extract_bearer(authorization: str | None) -> str | None:
@@ -221,8 +214,20 @@ def _parse_optional_int(
     return parsed
 
 
-def _build_debug_payload(result: VerificationResult) -> dict:
+def _resolve_request_id(x_request_id: str | None) -> str:
+    cleaned = (x_request_id or "").strip()
+    return cleaned[:64] if cleaned else uuid.uuid4().hex[:12]
+
+
+def _build_debug_payload(
+    result: VerificationResult,
+    *,
+    request_id: str | None = None,
+    upload_ms: int | None = None,
+) -> dict:
     payload: dict = {
+        "request_id": request_id,
+        "upload_ms": upload_ms,
         "timings": asdict(result.timings),
         "match_distance": result.match_distance,
         "consistency_max_dist": result.consistency_max_dist,
@@ -236,6 +241,21 @@ def _build_debug_payload(result: VerificationResult) -> dict:
             "metrics": serialize_liveness_metrics(result.liveness.metrics),
         }
     return payload
+
+
+async def _read_bounded_upload(video: UploadFile, max_bytes: int) -> bytes:
+    """Read uploaded video asynchronously in 1 MiB chunks capped at max_bytes + 1."""
+    chunks: list[bytes] = []
+    total = 0
+    cap = max_bytes + 1
+    while total < cap:
+        to_read = min(1024 * 1024, cap - total)
+        chunk = await video.read(to_read)
+        if not chunk:
+            break
+        chunks.append(chunk)
+        total += len(chunk)
+    return b"".join(chunks)
 
 
 def _save_debug_clip_if_enabled(
@@ -256,28 +276,30 @@ def _save_debug_clip_if_enabled(
         logger.warning("Failed to save debug video clip: %s", exc)
 
 
-# ---------------------------------------------------------------------------
-# Endpoints
-# ---------------------------------------------------------------------------
-
-
 @router.post("/challenge", response_model=ChallengeResponse)
 def request_challenge(
     body: ChallengeRequest,
     request: Request,
+    response: Response,
     authorization: str | None = Header(default=None),
+    x_request_id: str | None = Header(default=None),
     db: Session = Depends(get_db),
     _device=Depends(require_device_key),
 ) -> ChallengeResponse:
     """Issue a single-use active liveness challenge for kiosk attendance."""
+    req_id = _resolve_request_id(x_request_id)
+    response.headers["X-Request-ID"] = req_id
+    # Prevent OkHttp from pooling a socket across the ~8s prepare+record gap (>5s uvicorn keep-alive)
+    response.headers["Connection"] = "close"
+
     challenge_store = getattr(request.app.state, "challenge_store", None)
     if challenge_store is None:
         raise AppError(503, "INTERNAL_ERROR", "Layanan challenge belum siap.")
 
     effective_force_kind: ChallengeKind | None = None
     if body.force_kind is not None:
-        # Per § 9.5 D10: without Bearer silently ignore force_kind;
-        # with invalid/expired Bearer raise 401 so admin knows session expired.
+        # Kiosk requests without Authorization silently fall back to random challenges;
+        # expired/invalid bearer tokens still fail with 401 so admin sessions refresh.
         has_bearer = _extract_bearer(authorization) is not None
         if has_bearer:
             admin = _resolve_admin_from_header(authorization, db, strict=True)
@@ -291,6 +313,13 @@ def request_challenge(
         ttl_seconds=settings.CHALLENGE_TTL_SECONDS,
         window_seconds=max(1, int(round(settings.LIVENESS_WINDOW_SECONDS))),
     )
+    logger.info(
+        "[req=%s] stage=challenge_issued kind=%s att_type=%s ttl=%d",
+        req_id,
+        challenge.kind,
+        challenge.attendance_type,
+        settings.CHALLENGE_TTL_SECONDS,
+    )
 
     return ChallengeResponse(
         challenge_id=challenge.challenge_id,
@@ -303,8 +332,9 @@ def request_challenge(
 
 
 @router.post("/verify", response_model=VerifyResponse)
-def verify_attendance(
+async def verify_attendance(
     request: Request,
+    response: Response,
     challenge_id: str = Form(...),
     video: UploadFile = File(...),
     dry_run: str | None = Form(default=None),
@@ -315,10 +345,24 @@ def verify_attendance(
     subject_employee_id: str | None = Form(default=None),
     note: str | None = Form(default=None),
     authorization: str | None = Header(default=None),
+    x_request_id: str | None = Header(default=None),
     db: Session = Depends(get_db),
     _device=Depends(require_device_key),
-) -> VerifyResponse:
-    """Verify uploaded liveness clip, match face identity, and record attendance."""
+) -> VerifyResponse | Response:
+    """Verify uploaded liveness clip without blocking the event loop and record attendance."""
+    t_req0 = time.perf_counter()
+    req_id = _resolve_request_id(x_request_id)
+    response.headers["X-Request-ID"] = req_id
+    response.headers["Connection"] = "close"
+
+    logger.info(
+        "[req=%s] stage=request_received challenge_id=%s content_length=%s dry_run=%s",
+        req_id,
+        challenge_id.strip(),
+        request.headers.get("content-length"),
+        dry_run,
+    )
+
     dry_run_bool = _parse_bool_flag(dry_run)
     parsed_scenario = _parse_optional_enum(scenario, _VALID_SCENARIOS, "scenario")
     parsed_variant = _parse_optional_enum(variant, _VALID_VARIANTS, "variant")
@@ -365,10 +409,9 @@ def verify_attendance(
     )
     uses_admin_features = dry_run_bool or is_trial
 
-    # D10: validate admin JWT strictly only when admin features are requested
+    # Trial metadata, dry_run, and force_kind require a verified admin session.
     admin = _resolve_admin_from_header(authorization, db, strict=uses_admin_features)
 
-    # Rate limit non-admin kiosk requests per client IP
     if admin is None:
         client_ip = request.client.host if request.client else "unknown"
         limiter = _get_rate_limiter(request)
@@ -383,11 +426,38 @@ def verify_attendance(
     if challenge_store is None:
         raise AppError(503, "INTERNAL_ERROR", "Layanan challenge belum siap.")
 
-    # Read bounded video bytes (avoid memory spike on oversized uploads)
     max_bytes = settings.MAX_VIDEO_MB * 1024 * 1024
-    raw = video.file.read(max_bytes + 1)
+    t_up0 = time.perf_counter()
+    try:
+        raw = await _read_bounded_upload(video, max_bytes)
+    except ClientDisconnect:
+        upload_ms = int((time.perf_counter() - t_up0) * 1000)
+        logger.warning(
+            "[req=%s] stage=client_disconnected phase=upload upload_ms=%d",
+            req_id,
+            upload_ms,
+        )
+        return Response(status_code=499, headers={"X-Request-ID": req_id})
 
-    # Reject clearly unsupported type or oversized files before consuming challenge
+    upload_ms = int((time.perf_counter() - t_up0) * 1000)
+    logger.info(
+        "[req=%s] stage=upload_completed upload_ms=%d size_bytes=%d filename=%s content_type=%s",
+        req_id,
+        upload_ms,
+        len(raw),
+        video.filename,
+        video.content_type,
+    )
+
+    if await request.is_disconnected():
+        logger.warning(
+            "[req=%s] stage=client_disconnected phase=pre_inference upload_ms=%d",
+            req_id,
+            upload_ms,
+        )
+        return Response(status_code=499, headers={"X-Request-ID": req_id})
+
+    # Reject oversized or invalid-MIME uploads before consuming the single-use challenge.
     try:
         if len(raw) > 0:
             validate_video_upload(
@@ -398,6 +468,12 @@ def verify_attendance(
             )
     except VideoValidationError as exc:
         if exc.status_code in (413, 415):
+            logger.info(
+                "[req=%s] stage=upload_rejected status=%d code=%s",
+                req_id,
+                exc.status_code,
+                exc.code,
+            )
             raise AppError(exc.status_code, exc.code, exc.detail) from exc
 
     pipeline = VerificationPipeline(
@@ -410,12 +486,14 @@ def verify_attendance(
     )
 
     try:
-        result = pipeline.verify_bytes(
+        result = await run_in_threadpool(
+            pipeline.verify_bytes,
             challenge_id=challenge_id.strip(),
             video_source=raw,
             filename=video.filename,
             content_type=video.content_type,
             size_bytes=len(raw),
+            request_id=req_id,
         )
     except VideoValidationError as exc:
         if exc.status_code in (413, 415):
@@ -426,11 +504,31 @@ def verify_attendance(
             is_valid_trial=False,
             timings=PipelineTimings(),
         )
+    except Exception as exc:
+        logger.exception(
+            "[req=%s] stage=request_exception exc_type=%s",
+            req_id,
+            type(exc).__name__,
+        )
+        raise
+
+    if await request.is_disconnected():
+        logger.warning(
+            "[req=%s] stage=client_disconnected phase=post_inference accepted=%s reason=%s",
+            req_id,
+            result.accepted,
+            result.reason,
+        )
+        return Response(status_code=499, headers={"X-Request-ID": req_id})
 
     _save_debug_clip_if_enabled(raw, result.challenge_kind, parsed_scenario)
 
     include_debug = settings.APP_ENV.lower() == "dev" or dry_run_bool
-    debug_payload = _build_debug_payload(result) if include_debug else None
+    debug_payload = (
+        _build_debug_payload(result, request_id=req_id, upload_ms=upload_ms)
+        if include_debug
+        else None
+    )
 
     trial_kwargs = {
         "is_trial": is_trial,
@@ -442,9 +540,27 @@ def verify_attendance(
         "note": parsed_note,
     }
 
+    t_db0 = time.perf_counter()
+    logger.info(
+        "[req=%s] stage=attendance_db_started accepted=%s reason=%s dry_run=%s",
+        req_id,
+        result.accepted,
+        result.reason,
+        dry_run_bool,
+    )
+
     if not result.accepted or result.employee_id is None:
         write_verification_attempt(db, result, **trial_kwargs)
         reason_code = result.reason or "FACE_INCONSISTENT"
+        db_ms = int((time.perf_counter() - t_db0) * 1000)
+        total_req_ms = int((time.perf_counter() - t_req0) * 1000)
+        logger.info(
+            "[req=%s] stage=response_sent http_status=200 status=rejected reason=%s db_ms=%d total_ms=%d",
+            req_id,
+            reason_code,
+            db_ms,
+            total_req_ms,
+        )
         return VerifyResponse(
             status="rejected",
             reason=reason_code,  # type: ignore[arg-type]
@@ -454,7 +570,6 @@ def verify_attendance(
             debug=debug_payload,
         )
 
-    # Confirm employee exists and is still active in DB
     employee = db.get(Employee, result.employee_id)
     if employee is None or not employee.is_active:
         write_verification_attempt(
@@ -463,6 +578,14 @@ def verify_attendance(
             accepted_override=False,
             reason_override="FACE_NOT_REGISTERED",
             **trial_kwargs,
+        )
+        db_ms = int((time.perf_counter() - t_db0) * 1000)
+        total_req_ms = int((time.perf_counter() - t_req0) * 1000)
+        logger.info(
+            "[req=%s] stage=response_sent http_status=200 status=rejected reason=FACE_NOT_REGISTERED db_ms=%d total_ms=%d",
+            req_id,
+            db_ms,
+            total_req_ms,
         )
         return VerifyResponse(
             status="rejected",
@@ -475,7 +598,7 @@ def verify_attendance(
 
     att_type = result.attendance_type or "check_in"
 
-    # dry_run skips DB attendance_records write & check-in/out duplicate rules
+    # Dry-run evaluation requests bypass daily attendance mutation and duplicate checks.
     if dry_run_bool:
         write_verification_attempt(db, result, **trial_kwargs)
         now = now_utc()
@@ -483,6 +606,14 @@ def verify_attendance(
             "Absen masuk berhasil (uji coba)"
             if att_type == "check_in"
             else "Absen pulang berhasil (uji coba)"
+        )
+        db_ms = int((time.perf_counter() - t_db0) * 1000)
+        total_req_ms = int((time.perf_counter() - t_req0) * 1000)
+        logger.info(
+            "[req=%s] stage=response_sent http_status=200 status=accepted dry_run=True db_ms=%d total_ms=%d",
+            req_id,
+            db_ms,
+            total_req_ms,
         )
         return VerifyResponse(
             status="accepted",
@@ -501,7 +632,6 @@ def verify_attendance(
             debug=debug_payload,
         )
 
-    # Real attendance write with check-in / check-out rules
     try:
         if att_type == "check_in":
             record = record_check_in(
@@ -524,7 +654,16 @@ def verify_attendance(
                 reason_override=exc.code,
                 **trial_kwargs,
             )
-            # Never leak employee identity on rejected verification
+            db_ms = int((time.perf_counter() - t_db0) * 1000)
+            total_req_ms = int((time.perf_counter() - t_req0) * 1000)
+            logger.info(
+                "[req=%s] stage=response_sent http_status=200 status=rejected reason=%s db_ms=%d total_ms=%d",
+                req_id,
+                exc.code,
+                db_ms,
+                total_req_ms,
+            )
+            # Suppress employee identity fields when the attendance attempt is rejected.
             return VerifyResponse(
                 status="rejected",
                 reason=exc.code,  # type: ignore[arg-type]
@@ -536,6 +675,15 @@ def verify_attendance(
         raise
 
     write_verification_attempt(db, result, **trial_kwargs)
+    db_ms = int((time.perf_counter() - t_db0) * 1000)
+    total_req_ms = int((time.perf_counter() - t_req0) * 1000)
+    logger.info(
+        "[req=%s] stage=response_sent http_status=200 status=accepted att_type=%s db_ms=%d total_ms=%d",
+        req_id,
+        att_type,
+        db_ms,
+        total_req_ms,
+    )
     return VerifyResponse(
         status="accepted",
         reason=None,

@@ -18,6 +18,8 @@ export function CameraFrame({ cameraRef }: CameraFrameProps) {
         style={styles.camera}
         facing="front"
         mode="video"
+        videoQuality="480p"
+        mute
       />
       {/* Overlay oval bingkai wajah */}
       <View style={styles.overlay} pointerEvents="none">

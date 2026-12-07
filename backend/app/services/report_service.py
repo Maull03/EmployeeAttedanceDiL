@@ -245,8 +245,7 @@ def export_attendance_csv(
         )
 
     tag = month.strip() if month and month.strip() else "absensi"
-    # Keep filename safe alphanumeric + dash/underscore only
     safe_tag = re.sub(r"[^0-9A-Za-z_-]", "_", tag)
-    _ = settings.TIMEZONE  # explicit tie to configured timezone
+    _ = settings.TIMEZONE  # Retain explicit reference to configured app timezone.
     return buf.getvalue(), f"rekap_{safe_tag}.csv"
 

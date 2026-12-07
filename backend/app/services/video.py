@@ -221,7 +221,7 @@ def decode_video(
                 400,
             )
 
-        # Estimate true clip duration from decoded frame count and timestamps
+        # Account for variable-frame-rate containers by taking the larger of PTS duration and frame count/fps.
         measured_duration = max(last_t, frame_index / raw_fps)
         if measured_duration < min_duration_s:
             raise VideoValidationError(

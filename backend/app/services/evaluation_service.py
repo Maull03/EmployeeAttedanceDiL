@@ -279,7 +279,7 @@ def compute_summary(db: Session) -> dict:
                 if row.match_distance is not None and not _is_misidentified_real(row):
                     genuine_distances.append(float(row.match_distance))
             else:
-                # Attack scenario: any accepted result is a false acceptance
+                # Attack trials count any accepted attempt as a false acceptance.
                 row_acc = bool(row.accepted)
                 if row_acc:
                     accepted += 1
@@ -300,7 +300,6 @@ def compute_summary(db: Session) -> dict:
                 else:
                     other_rejected += 1
 
-            # Breakdown tallies (valid trials only)
             if row.variant:
                 _bump_bucket(by_variant, row.variant, row_acc)
             if row.lighting:
@@ -340,7 +339,6 @@ def compute_summary(db: Session) -> dict:
             "accuracy_percent": acc_pct,
         }
 
-    # Check 168-trial matrix completeness (3 scenarios * 2 variants * 2 lighting * 2 dist = 24 cells * 7 = 168)
     incomplete_cells: list[dict] = []
     for scen in SCENARIOS:
         for var in SCENARIO_VARIANTS[scen]:

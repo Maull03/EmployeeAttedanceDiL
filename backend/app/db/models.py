@@ -1,4 +1,4 @@
-"""SQLAlchemy ORM models (§8 of project_BE.md)."""
+"""ORM models for admins, employees, face embeddings, attendance records, and verification trials."""
 from __future__ import annotations
 
 from datetime import datetime, timezone

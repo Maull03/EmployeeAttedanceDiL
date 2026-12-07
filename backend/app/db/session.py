@@ -8,7 +8,6 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import settings
 
-# Ensure data/ directory exists for SQLite
 _db_path = settings.DATABASE_URL.replace("sqlite:///", "")
 if _db_path.startswith("./"):
     Path(_db_path).parent.mkdir(parents=True, exist_ok=True)
@@ -23,6 +22,7 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
 def get_db():
+    """FastAPI dependency yielding a request-scoped database session."""
     db = SessionLocal()
     try:
         yield db
@@ -31,5 +31,5 @@ def get_db():
 
 
 def get_session() -> Session:
-    """Non-generator version for scripts."""
+    """Create a standalone Session; the caller must close it."""
     return SessionLocal()

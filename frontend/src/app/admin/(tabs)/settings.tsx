@@ -13,6 +13,7 @@ import { router } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { getHealth } from '@/api/health';
+import { getErrorMessage } from '@/lib/errors';
 import { useAuthStore } from '@/store/auth';
 import { useSettingsStore } from '@/store/settings';
 import type { HealthResponse } from '@/api/types';
@@ -21,7 +22,8 @@ export default function SettingsScreen() {
   const queryClient = useQueryClient();
   const username = useAuthStore((s) => s.username);
   const clearToken = useAuthStore((s) => s.clearToken);
-  const { baseUrl, deviceKey, setBaseUrl, setDeviceKey } = useSettingsStore();
+  const { baseUrl, deviceKey, setBaseUrl, setDeviceKey, resetSettings } =
+    useSettingsStore();
 
   const [urlInput, setUrlInput] = useState(baseUrl);
   const [keyInput, setKeyInput] = useState(deviceKey);
@@ -58,11 +60,21 @@ export default function SettingsScreen() {
     try {
       const data = await getHealth();
       setHealthData(data);
-    } catch {
-      setHealthError('Gagal terhubung ke server. Periksa URL dan koneksi.');
+    } catch (err: unknown) {
+      setHealthError(`Gagal (${baseUrl}): ${getErrorMessage(err)}`);
     } finally {
       setIsTesting(false);
     }
+  };
+
+  const handleReset = async () => {
+    await resetSettings();
+    const latest = useSettingsStore.getState();
+    setUrlInput(latest.baseUrl);
+    setKeyInput(latest.deviceKey);
+    queryClient.invalidateQueries({ queryKey: ['health'] });
+    queryClient.invalidateQueries({ queryKey: ['today-attendance'] });
+    Alert.alert('Direset', 'Pengaturan dikembalikan ke default (.env).');
   };
 
   const handleLogout = () => {
@@ -132,6 +144,14 @@ export default function SettingsScreen() {
           ) : (
             <Text style={styles.outlineButtonText}>Tes Koneksi</Text>
           )}
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          style={styles.resetLink}
+          onPress={handleReset}
+          activeOpacity={0.75}
+        >
+          <Text style={styles.resetLinkText}>Reset URL & Key ke Default (.env)</Text>
         </TouchableOpacity>
 
         {/* Health result */}
@@ -230,6 +250,8 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   outlineButtonText: { color: '#2563eb', fontWeight: '700', fontSize: 15 },
+  resetLink: { marginTop: 12, alignItems: 'center', paddingVertical: 6 },
+  resetLinkText: { color: '#6b7280', fontSize: 13, textDecorationLine: 'underline' },
   healthBox: {
     backgroundColor: '#f0fdf4',
     borderRadius: 8,

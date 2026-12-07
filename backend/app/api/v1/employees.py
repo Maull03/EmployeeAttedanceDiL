@@ -1,4 +1,4 @@
-"""Employee CRUD endpoints and face registration (Fase 1 + 2)."""
+"""Admin employee CRUD and multi-pose face enrollment endpoints."""
 from __future__ import annotations
 
 import io
@@ -26,10 +26,6 @@ from app.schemas.employees import (
 router = APIRouter(prefix="/employees", tags=["employees"])
 logger = logging.getLogger(__name__)
 
-# ---------------------------------------------------------------------------
-# Pose normalisation helpers
-# ---------------------------------------------------------------------------
-
 _POSE_MAP: dict[str, str] = {
     "depan": "front",
     "front": "front",
@@ -52,11 +48,6 @@ def _normalise_pose(label: str) -> str:
     return _POSE_MAP.get(label.strip().lower(), "front")
 
 
-# ---------------------------------------------------------------------------
-# Employee helpers
-# ---------------------------------------------------------------------------
-
-
 def _employee_response(emp: Employee) -> EmployeeResponse:
     face_count = len(emp.face_embeddings)
     return EmployeeResponse(
@@ -77,11 +68,6 @@ def _get_employee_or_404(db: Session, employee_id: int) -> Employee:
     if emp is None:
         raise AppError(404, "NOT_FOUND", "Karyawan tidak ditemukan.")
     return emp
-
-
-# ---------------------------------------------------------------------------
-# CRUD
-# ---------------------------------------------------------------------------
 
 
 @router.get("", response_model=list[EmployeeResponse])
@@ -177,11 +163,7 @@ def delete_employee(
     return _employee_response(emp)
 
 
-# ---------------------------------------------------------------------------
-# Face registration (heavy — sync def for threadpool)
-# ---------------------------------------------------------------------------
-
-
+# Runs synchronously in FastAPI's worker pool due to YOLOv8 + FaceNet CPU inference.
 def _validate_image(
     img_rgb: np.ndarray,
     detector,

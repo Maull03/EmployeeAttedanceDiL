@@ -1,4 +1,8 @@
 import { apiClient } from './client';
+import {
+  VERIFY_TIMEOUT_MS,
+  createScanRequestId,
+} from '../features/attendance/scanDiagnostics';
 import type {
   ChallengeRequest,
   ChallengeResponse,
@@ -6,11 +10,20 @@ import type {
   TodayAttendance,
 } from './types';
 
+export { VERIFY_TIMEOUT_MS, createScanRequestId };
+
 /** Minta challenge dari server sebelum scan. */
 export async function requestChallenge(
   data: ChallengeRequest,
+  requestId?: string,
 ): Promise<ChallengeResponse> {
-  const res = await apiClient.post<ChallengeResponse>('/attendance/challenge', data);
+  const headers: Record<string, string> = { Connection: 'close' };
+  if (requestId) {
+    headers['X-Request-ID'] = requestId;
+  }
+  const res = await apiClient.post<ChallengeResponse>('/attendance/challenge', data, {
+    headers,
+  });
   return res.data;
 }
 
@@ -19,6 +32,7 @@ export async function requestChallenge(
  * @param challengeId  ID challenge dari requestChallenge()
  * @param videoUri     Path file lokal hasil recordAsync()
  * @param extraFields  Field opsional untuk mode pengujian (dry_run, scenario, dll.)
+ * @param requestId    ID korelasi permintaan untuk log BE/FE
  */
 export async function verifyAttendance(
   challengeId: string,
@@ -32,6 +46,7 @@ export async function verifyAttendance(
     subject_employee_id?: number;
     note?: string;
   },
+  requestId?: string,
 ): Promise<VerifyResponse> {
   const formData = new FormData();
   formData.append('challenge_id', challengeId);
@@ -49,9 +64,17 @@ export async function verifyAttendance(
     });
   }
 
+  const headers: Record<string, string> = {
+    'Content-Type': 'multipart/form-data',
+    Connection: 'close',
+  };
+  if (requestId) {
+    headers['X-Request-ID'] = requestId;
+  }
+
   const res = await apiClient.post<VerifyResponse>('/attendance/verify', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
-    timeout: 30_000,
+    headers,
+    timeout: VERIFY_TIMEOUT_MS,
   });
   return res.data;
 }

@@ -1,6 +1,7 @@
-"""YOLOv8 face detector — pure service, no FastAPI imports."""
+"""YOLOv8 face detector service."""
 from __future__ import annotations
 
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -33,24 +34,27 @@ class FaceBox:
 
 
 class FaceDetector:
-    """Wraps a YOLOv8 model to detect face bounding boxes."""
+    """Thread-safe wrapper around YOLOv8 face detection."""
 
     def __init__(self, model: "YOLO", conf: float = 0.5, imgsz: int = 640) -> None:
         self._model = model
         self._conf = conf
         self._imgsz = imgsz
+        self._lock = threading.Lock()
 
     def detect(self, img: np.ndarray) -> list[FaceBox]:
+        """Run detection on an HxWx3 uint8 RGB image.
+
+        Returns detections sorted by bounding-box area (largest first) so callers
+        can pick the primary subject deterministically.
         """
-        Detect faces in an RGB image (H×W×3 uint8).
-        Returns list of FaceBox sorted by area descending.
-        """
-        results = self._model.predict(
-            img,
-            conf=self._conf,
-            imgsz=self._imgsz,
-            verbose=False,
-        )
+        with self._lock:
+            results = self._model.predict(
+                img,
+                conf=self._conf,
+                imgsz=self._imgsz,
+                verbose=False,
+            )
         boxes: list[FaceBox] = []
         for r in results:
             if r.boxes is None:
@@ -61,13 +65,12 @@ class FaceDetector:
                 x1, y1, x2, y2 = coords
                 boxes.append(FaceBox(x1=x1, y1=y1, x2=x2, y2=y2, conf=conf))
 
-        # Sort by area descending
         boxes.sort(key=lambda b: b.width * b.height, reverse=True)
         return boxes
 
 
 def load_detector(model_path: str | Path, conf: float, imgsz: int) -> FaceDetector:
-    """Load YOLO model from path and return a FaceDetector."""
+    """Load YOLOv8 weights from disk into a thread-safe FaceDetector."""
     from ultralytics import YOLO
 
     model = YOLO(str(model_path))

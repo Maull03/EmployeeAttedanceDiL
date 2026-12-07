@@ -1,4 +1,4 @@
-"""Attendance & monthly report schemas matching frontend/src/api/types.ts."""
+"""Response schemas for daily and monthly attendance reports."""
 from __future__ import annotations
 
 from pydantic import BaseModel

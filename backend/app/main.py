@@ -21,7 +21,6 @@ BACKEND_ROOT = Path(__file__).resolve().parent.parent
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # --- Startup ---
     Base.metadata.create_all(bind=engine)
 
     app.state.detector = None
@@ -30,7 +29,6 @@ async def lifespan(app: FastAPI):
     app.state.embedding_cache = EmbeddingCache()
     app.state.challenge_store = ChallengeStore()
 
-    # Load YOLOv8
     model_path = BACKEND_ROOT / "models" / settings.YOLO_FILENAME
     if model_path.exists():
         try:
@@ -44,7 +42,6 @@ async def lifespan(app: FastAPI):
     else:
         logger.warning("YOLO model not found at %s — run scripts/download_model.py", model_path)
 
-    # Load MediaPipe FaceLandmarker
     landmarker_path = BACKEND_ROOT / "models" / settings.LANDMARKER_FILENAME
     if landmarker_path.exists():
         try:
@@ -59,7 +56,6 @@ async def lifespan(app: FastAPI):
             landmarker_path,
         )
 
-    # Load FaceNet
     try:
         from app.services.recognizer import load_recognizer
         app.state.recognizer = load_recognizer()
@@ -67,7 +63,6 @@ async def lifespan(app: FastAPI):
     except Exception:
         logger.exception("Could not load FaceNet")
 
-    # Warm up embedding cache
     from app.db.session import SessionLocal
     db = SessionLocal()
     try:
@@ -78,7 +73,6 @@ async def lifespan(app: FastAPI):
 
     yield
 
-    # --- Shutdown ---
     logger.info("Shutting down...")
     if getattr(app.state, "landmark_extractor", None) is not None:
         try:
