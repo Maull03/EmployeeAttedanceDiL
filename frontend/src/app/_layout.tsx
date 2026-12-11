@@ -5,6 +5,7 @@ import * as SplashScreen from 'expo-splash-screen';
 import * as SecureStore from 'expo-secure-store';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useEffect, useState } from 'react';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { initApiClient } from '@/api/client';
 import { useAuthStore } from '@/store/auth';
@@ -40,7 +41,6 @@ export default function RootLayout() {
       try {
         await initSettings();
         await initApiClient();
-        // Restore auth session into Zustand state
         const token = await SecureStore.getItemAsync('auth_token');
         const username = await SecureStore.getItemAsync('auth_username');
         if (token) {
@@ -63,8 +63,10 @@ export default function RootLayout() {
   }
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <Stack screenOptions={{ headerShown: false }} />
-    </QueryClientProvider>
+    <SafeAreaProvider>
+      <QueryClientProvider client={queryClient}>
+        <Stack screenOptions={{ headerShown: false }} />
+      </QueryClientProvider>
+    </SafeAreaProvider>
   );
 }

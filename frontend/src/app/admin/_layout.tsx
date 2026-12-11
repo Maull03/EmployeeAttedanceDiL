@@ -1,6 +1,7 @@
 import { Stack, router } from 'expo-router';
 import { useEffect } from 'react';
 
+import { AdminPalette } from '@/constants/theme';
 import { useAuthStore } from '@/store/auth';
 
 export default function AdminLayout() {
@@ -13,7 +14,23 @@ export default function AdminLayout() {
   }, [token]);
 
   return (
-    <Stack>
+    <Stack
+      screenOptions={{
+        headerStyle: {
+          backgroundColor: AdminPalette.surface,
+        },
+        headerTintColor: AdminPalette.primary,
+        headerTitleStyle: {
+          color: AdminPalette.text,
+          fontSize: 17,
+          fontWeight: '600',
+        },
+        headerShadowVisible: false,
+        contentStyle: {
+          backgroundColor: AdminPalette.background,
+        },
+      }}
+    >
       <Stack.Screen name="login" options={{ headerShown: false }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen

@@ -1,11 +1,9 @@
-/**
- * Countdown — penghitung mundur (3-2-1 preparing, atau bar recording).
- */
 import { View, Text, StyleSheet } from 'react-native';
+
+import { KioskPalette, Radius, Space } from '@/constants/theme';
 
 interface CountdownProps {
   value: number;
-  /** 'prepare' = angka besar, 'recording' = bar progres */
   mode: 'prepare' | 'recording';
   total?: number;
 }
@@ -15,6 +13,7 @@ export function Countdown({ value, mode, total = 5 }: CountdownProps) {
     return (
       <View style={styles.prepareContainer}>
         <Text style={styles.prepareNumber}>{value}</Text>
+        <Text style={styles.prepareHint}>Bersiap di depan kamera</Text>
       </View>
     );
   }
@@ -23,12 +22,13 @@ export function Countdown({ value, mode, total = 5 }: CountdownProps) {
 
   return (
     <View style={styles.recordingContainer}>
+      <View style={styles.recordingRow}>
+        <Text style={styles.recordingLabel}>Proses verifikasi liveness</Text>
+        <Text style={styles.recordingTime}>{value}s</Text>
+      </View>
       <View style={styles.barTrack}>
         <View style={[styles.barFill, { width: `${progress * 100}%` }]} />
       </View>
-      <Text style={styles.recordingText}>
-        Merekam… {value}s
-      </Text>
     </View>
   );
 }
@@ -37,36 +37,54 @@ const styles = StyleSheet.create({
   prepareContainer: {
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 16,
+    paddingVertical: Space.xs,
   },
   prepareNumber: {
-    fontSize: 96,
-    fontWeight: '900',
-    color: '#fff',
-    textShadowColor: 'rgba(0,0,0,0.6)',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 8,
+    fontSize: 64,
+    fontWeight: '700',
+    color: KioskPalette.accent,
+    fontVariant: ['tabular-nums'],
+    lineHeight: 70,
+  },
+  prepareHint: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: KioskPalette.textSecondary,
   },
   recordingContainer: {
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    gap: 8,
+    backgroundColor: KioskPalette.surface,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: KioskPalette.border,
+    paddingHorizontal: Space.lg,
+    paddingVertical: Space.md,
+    gap: Space.sm,
+  },
+  recordingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  recordingLabel: {
+    color: KioskPalette.textSecondary,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  recordingTime: {
+    color: KioskPalette.text,
+    fontSize: 14,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
   barTrack: {
-    height: 8,
-    backgroundColor: 'rgba(255,255,255,0.3)',
-    borderRadius: 4,
+    height: 6,
+    backgroundColor: KioskPalette.border,
+    borderRadius: 3,
     overflow: 'hidden',
   },
   barFill: {
     height: '100%',
-    backgroundColor: '#ef4444',
-    borderRadius: 4,
-  },
-  recordingText: {
-    color: '#fff',
-    textAlign: 'center',
-    fontSize: 14,
-    fontWeight: '600',
+    backgroundColor: KioskPalette.accent,
+    borderRadius: 3,
   },
 });

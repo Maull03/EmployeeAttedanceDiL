@@ -1,22 +1,33 @@
 import {
   View,
   Text,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
   Alert,
-  ActivityIndicator,
   ScrollView,
+  StatusBar,
 } from 'react-native';
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { getHealth } from '@/api/health';
+import type { HealthResponse } from '@/api/types';
+import { Badge } from '@/components/Badge';
+import { Button } from '@/components/Button';
+import { Card } from '@/components/Card';
+import { ScreenHeader } from '@/components/ScreenHeader';
+import { TextField } from '@/components/TextField';
+import {
+  AdminPalette,
+  Radius,
+  SemanticPalette,
+  Space,
+  Typography,
+} from '@/constants/theme';
 import { getErrorMessage } from '@/lib/errors';
 import { useAuthStore } from '@/store/auth';
 import { useSettingsStore } from '@/store/settings';
-import type { HealthResponse } from '@/api/types';
 
 export default function SettingsScreen() {
   const queryClient = useQueryClient();
@@ -45,7 +56,7 @@ export default function SettingsScreen() {
       await setDeviceKey(cleanKey);
       queryClient.invalidateQueries({ queryKey: ['health'] });
       queryClient.invalidateQueries({ queryKey: ['today-attendance'] });
-      Alert.alert('Tersimpan', 'Pengaturan berhasil disimpan.');
+      Alert.alert('Tersimpan', 'Pengaturan koneksi berhasil diperbarui.');
     } catch {
       Alert.alert('Error', 'Gagal menyimpan pengaturan.');
     } finally {
@@ -78,7 +89,7 @@ export default function SettingsScreen() {
   };
 
   const handleLogout = () => {
-    Alert.alert('Logout', 'Apakah Anda yakin ingin keluar?', [
+    Alert.alert('Keluar Sesi Admin', 'Apakah Anda yakin ingin keluar dari panel admin?', [
       { text: 'Batal', style: 'cancel' },
       {
         text: 'Keluar',
@@ -92,192 +103,174 @@ export default function SettingsScreen() {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.screenTitle}>Pengaturan</Text>
+    <View style={styles.container}>
+      <StatusBar barStyle="dark-content" />
 
-      {/* Server Settings */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Koneksi Server</Text>
+      <ScreenHeader
+        title="Pengaturan"
+        subtitle="Konfigurasi server backend & sesi admin"
+      />
 
-        <Text style={styles.label}>URL Server</Text>
-        <TextInput
-          style={styles.input}
-          value={urlInput}
-          onChangeText={setUrlInput}
-          placeholder="http://192.168.1.10:8000/api/v1"
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-        />
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Card style={styles.sectionCard}>
+          <Text style={Typography.sectionLabel}>Koneksi Backend API</Text>
 
-        <Text style={[styles.label, styles.labelGap]}>Device Key</Text>
-        <TextInput
-          style={styles.input}
-          value={keyInput}
-          onChangeText={setKeyInput}
-          placeholder="device-key"
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
+          <TextField
+            label="URL Server API"
+            value={urlInput}
+            onChangeText={setUrlInput}
+            placeholder="http://192.168.1.10:8000/api/v1"
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="url"
+          />
 
-        <TouchableOpacity
-          style={[styles.button, isSaving && styles.buttonDisabled]}
-          onPress={handleSave}
-          disabled={isSaving}
-          activeOpacity={0.8}
-        >
-          {isSaving ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.buttonText}>Simpan</Text>
-          )}
-        </TouchableOpacity>
+          <TextField
+            label="Device Key (X-Device-Key)"
+            value={keyInput}
+            onChangeText={setKeyInput}
+            placeholder="device-key"
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
 
-        <TouchableOpacity
-          style={[styles.outlineButton, isTesting && styles.buttonDisabled]}
-          onPress={handleTestConnection}
-          disabled={isTesting}
-          activeOpacity={0.8}
-        >
-          {isTesting ? (
-            <ActivityIndicator color="#2563eb" />
-          ) : (
-            <Text style={styles.outlineButtonText}>Tes Koneksi</Text>
-          )}
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.resetLink}
-          onPress={handleReset}
-          activeOpacity={0.75}
-        >
-          <Text style={styles.resetLinkText}>Reset URL & Key ke Default (.env)</Text>
-        </TouchableOpacity>
-
-        {/* Health result */}
-        {healthData ? (
-          <View style={styles.healthBox}>
-            <Text style={styles.healthTitle}>✅ Server OK</Text>
-            <Text style={styles.healthRow}>Status: {healthData.status}</Text>
-            <Text style={styles.healthRow}>
-              YOLO: {healthData.models.yolo ? '✔' : '✗'} · Landmark: {healthData.models.landmarks ? '✔' : '✗'} · FaceNet: {healthData.models.facenet ? '✔' : '✗'}
-            </Text>
-            <Text style={styles.healthRow}>
-              Karyawan terdaftar: {healthData.registered_employees}
-            </Text>
+          <View style={styles.actionGroup}>
+            <Button
+              title="Simpan Pengaturan"
+              onPress={handleSave}
+              loading={isSaving}
+            />
+            <Button
+              title="Tes Koneksi Server"
+              variant="secondary"
+              icon="refresh"
+              onPress={handleTestConnection}
+              loading={isTesting}
+            />
           </View>
-        ) : healthError ? (
-          <View style={[styles.healthBox, styles.healthError]}>
-            <Text style={styles.healthErrorText}>{healthError}</Text>
+
+          <TouchableOpacity
+            style={styles.resetLink}
+            onPress={handleReset}
+            activeOpacity={0.75}
+          >
+            <Text style={styles.resetLinkText}>Kembalikan URL & Key ke Default (.env)</Text>
+          </TouchableOpacity>
+
+          {healthData ? (
+            <View style={styles.healthOk}>
+              <View style={styles.healthHeader}>
+                <Text style={styles.healthOkTitle}>Server Terhubung</Text>
+                <Badge label={healthData.status.toUpperCase()} tone="success" />
+              </View>
+              <Text style={styles.healthRow}>
+                YOLOv8: {healthData.models.yolo ? 'Aktif' : 'Nonaktif'} · Landmarker:{' '}
+                {healthData.models.landmarks ? 'Aktif' : 'Nonaktif'} · FaceNet:{' '}
+                {healthData.models.facenet ? 'Aktif' : 'Nonaktif'}
+              </Text>
+              <Text style={[styles.healthRow, Typography.tabular]}>
+                Karyawan wajah terdaftar: {healthData.registered_employees}
+              </Text>
+            </View>
+          ) : healthError ? (
+            <View style={styles.healthFail}>
+              <Text style={styles.healthFailText}>{healthError}</Text>
+            </View>
+          ) : null}
+        </Card>
+
+        <Card style={styles.sectionCard}>
+          <Text style={Typography.sectionLabel}>Akun Admin</Text>
+          <View style={styles.accountRow}>
+            <Text style={styles.accountLabel}>Username Aktif</Text>
+            <Text style={styles.accountValue}>{username || '-'}</Text>
           </View>
-        ) : null}
-      </View>
-
-      {/* Account Info */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Akun Admin</Text>
-        <View style={styles.accountRow}>
-          <Text style={styles.accountLabel}>Username</Text>
-          <Text style={styles.accountValue}>{username ?? '-'}</Text>
-        </View>
-
-        <TouchableOpacity
-          style={styles.logoutButton}
-          onPress={handleLogout}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.logoutText}>Logout</Text>
-        </TouchableOpacity>
-      </View>
-    </ScrollView>
+          <Button
+            title="Keluar (Logout)"
+            variant="danger"
+            onPress={handleLogout}
+          />
+        </Card>
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f6fa' },
-  content: { padding: 16, paddingBottom: 40 },
-  screenTitle: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: '#111827',
-    marginTop: 48,
-    marginBottom: 20,
+  container: {
+    flex: 1,
+    backgroundColor: AdminPalette.background,
   },
-  section: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
-    marginBottom: 16,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowOffset: { width: 0, height: 1 },
-    shadowRadius: 4,
-    elevation: 2,
+  content: {
+    padding: Space.lg,
+    gap: Space.md,
+    paddingBottom: Space.xxl,
   },
-  sectionTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#374151',
-    marginBottom: 14,
+  sectionCard: {
+    gap: Space.md,
   },
-  label: { fontSize: 14, fontWeight: '600', color: '#374151', marginBottom: 6 },
-  labelGap: { marginTop: 14 },
-  input: {
+  actionGroup: {
+    gap: Space.sm + 2,
+  },
+  resetLink: {
+    minHeight: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  resetLinkText: {
+    color: AdminPalette.textSecondary,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  healthOk: {
+    backgroundColor: SemanticPalette.successTint,
+    borderColor: SemanticPalette.successBorder,
     borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: '#111827',
-    backgroundColor: '#f9fafb',
-  },
-  button: {
-    backgroundColor: '#2563eb',
-    borderRadius: 10,
-    paddingVertical: 13,
-    alignItems: 'center',
-    marginTop: 18,
-  },
-  buttonText: { color: '#fff', fontWeight: '700', fontSize: 15 },
-  buttonDisabled: { opacity: 0.6 },
-  outlineButton: {
-    borderWidth: 1.5,
-    borderColor: '#2563eb',
-    borderRadius: 10,
-    paddingVertical: 13,
-    alignItems: 'center',
-    marginTop: 10,
-  },
-  outlineButtonText: { color: '#2563eb', fontWeight: '700', fontSize: 15 },
-  resetLink: { marginTop: 12, alignItems: 'center', paddingVertical: 6 },
-  resetLinkText: { color: '#6b7280', fontSize: 13, textDecorationLine: 'underline' },
-  healthBox: {
-    backgroundColor: '#f0fdf4',
-    borderRadius: 8,
-    padding: 12,
-    marginTop: 12,
+    borderRadius: Radius.md,
+    padding: Space.md,
     gap: 4,
   },
-  healthError: { backgroundColor: '#fef2f2' },
-  healthTitle: { fontWeight: '700', color: '#16a34a', fontSize: 14 },
-  healthRow: { fontSize: 13, color: '#374151' },
-  healthErrorText: { color: '#dc2626', fontSize: 14 },
+  healthHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 2,
+  },
+  healthOkTitle: {
+    fontWeight: '700',
+    color: SemanticPalette.success,
+    fontSize: 14,
+  },
+  healthRow: {
+    fontSize: 12,
+    color: AdminPalette.text,
+  },
+  healthFail: {
+    backgroundColor: SemanticPalette.dangerTint,
+    borderColor: SemanticPalette.dangerBorder,
+    borderWidth: 1,
+    borderRadius: Radius.md,
+    padding: Space.md,
+  },
+  healthFailText: {
+    color: SemanticPalette.danger,
+    fontSize: 13,
+  },
   accountRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 16,
+    paddingVertical: Space.xs,
+    borderTopWidth: 1,
+    borderTopColor: AdminPalette.border,
   },
-  accountLabel: { fontSize: 14, color: '#6b7280' },
-  accountValue: { fontSize: 14, fontWeight: '600', color: '#111827' },
-  logoutButton: {
-    backgroundColor: '#fef2f2',
-    borderWidth: 1,
-    borderColor: '#fca5a5',
-    borderRadius: 10,
-    paddingVertical: 13,
-    alignItems: 'center',
+  accountLabel: {
+    fontSize: 14,
+    color: AdminPalette.textSecondary,
   },
-  logoutText: { color: '#dc2626', fontWeight: '700', fontSize: 15 },
+  accountValue: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: AdminPalette.text,
+  },
 });

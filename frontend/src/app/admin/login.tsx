@@ -1,26 +1,36 @@
 import {
   View,
   Text,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
-  ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
   Modal,
   Alert,
+  StatusBar,
 } from 'react-native';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 import * as SecureStore from 'expo-secure-store';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { login } from '@/api/auth';
 import { getHealth } from '@/api/health';
+import { Button } from '@/components/Button';
+import { Card } from '@/components/Card';
+import { Icon } from '@/components/Icon';
+import { TextField } from '@/components/TextField';
+import {
+  AdminPalette,
+  Radius,
+  SemanticPalette,
+  Space,
+} from '@/constants/theme';
 import { getErrorMessage } from '@/lib/errors';
 import { useAuthStore } from '@/store/auth';
 import { useSettingsStore } from '@/store/settings';
@@ -33,11 +43,12 @@ const schema = z.object({
 type FormValues = z.infer<typeof schema>;
 
 export default function AdminLoginScreen() {
+  const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const [serverError, setServerError] = useState<string | null>(null);
   const [configOpen, setConfigOpen] = useState(false);
   const [testingConn, setTestingConn] = useState(false);
-  const [connResult, setConnResult] = useState<string | null>(null);
+  const [connResult, setConnResult] = useState<{ ok: boolean; text: string } | null>(null);
   const setToken = useAuthStore((s) => s.setToken);
   const { baseUrl, deviceKey, setBaseUrl, setDeviceKey, resetSettings } =
     useSettingsStore();
@@ -65,11 +76,15 @@ export default function AdminLoginScreen() {
       await setDeviceKey(cleanKey);
       queryClient.invalidateQueries({ queryKey: ['health'] });
       const res = await getHealth();
-      setConnResult(
-        `✅ Terhubung (${res.status}) · YOLO:${res.models.yolo ? '✔' : '✗'} · FaceNet:${res.models.facenet ? '✔' : '✗'}`,
-      );
+      setConnResult({
+        ok: true,
+        text: `Terhubung (${res.status}) · YOLO ${res.models.yolo ? 'OK' : 'Off'} · FaceNet ${res.models.facenet ? 'OK' : 'Off'}`,
+      });
     } catch (err: unknown) {
-      setConnResult(`❌ Gagal: ${getErrorMessage(err)}`);
+      setConnResult({
+        ok: false,
+        text: `Gagal terhubung: ${getErrorMessage(err)}`,
+      });
     } finally {
       setTestingConn(false);
     }
@@ -81,7 +96,10 @@ export default function AdminLoginScreen() {
     setUrlInput(latest.baseUrl);
     setKeyInput(latest.deviceKey);
     queryClient.invalidateQueries({ queryKey: ['health'] });
-    setConnResult('Pengaturan dikembalikan ke default (.env).');
+    setConnResult({
+      ok: true,
+      text: 'Pengaturan dikembalikan ke default (.env).',
+    });
   };
 
   const {
@@ -97,19 +115,17 @@ export default function AdminLoginScreen() {
     setServerError(null);
     try {
       const res = await login(data);
-      // Simpan token dan username ke SecureStore
       await SecureStore.setItemAsync('auth_token', res.access_token);
       await SecureStore.setItemAsync('auth_username', data.username);
-      // Update Zustand store
       await setToken(res.access_token, data.username);
-      router.replace('/admin/(tabs)/employees');
+      router.replace('/admin/(tabs)' as Href);
     } catch (err: unknown) {
       const status =
         (err as { response?: { status?: number } })?.response?.status;
       if (status === 401) {
-        setServerError('Username atau password salah');
+        setServerError('Username atau password salah.');
       } else {
-        setServerError('Terjadi kesalahan. Periksa koneksi server.');
+        setServerError('Gagal menghubungi server. Periksa URL dan jaringan Anda.');
       }
     }
   };
@@ -119,34 +135,55 @@ export default function AdminLoginScreen() {
       style={styles.flex}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
+      <StatusBar barStyle="dark-content" />
+
+      <View
+        style={[
+          styles.topNav,
+          { paddingTop: Math.max(insets.top, 12) + Space.xs },
+        ]}
+      >
+        <TouchableOpacity
+          style={styles.backKiosk}
+          onPress={() => router.replace('/')}
+          activeOpacity={0.75}
+        >
+          <Icon name="arrowLeft" size={16} color={AdminPalette.textSecondary} />
+          <Text style={styles.backKioskText}>Mode Kiosk</Text>
+        </TouchableOpacity>
+      </View>
+
       <ScrollView
-        contentContainerStyle={styles.container}
+        contentContainerStyle={[
+          styles.container,
+          { paddingBottom: Math.max(insets.bottom, 24) },
+        ]}
         keyboardShouldPersistTaps="handled"
       >
-        {/* Logo / nama app */}
         <View style={styles.header}>
-          <Text style={styles.appIcon}>📋</Text>
-          <Text style={styles.appName}>DiL Attendance</Text>
-          <Text style={styles.subtitle}>Panel Admin</Text>
+          <View style={styles.logoMark}>
+            <Icon name="shield" size={24} color={AdminPalette.primary} />
+          </View>
+          <Text style={styles.appName}>Panel Admin</Text>
+          <Text style={styles.subtitle}>
+            Sistem Absensi Wajah · PT Hadi Scada Inovasindo
+          </Text>
         </View>
 
-        {/* Error banner */}
         {serverError ? (
           <View style={styles.errorBanner}>
+            <Icon name="alert" size={16} color={SemanticPalette.danger} />
             <Text style={styles.errorText}>{serverError}</Text>
           </View>
         ) : null}
 
-        {/* Form */}
-        <View style={styles.form}>
-          {/* Username */}
-          <Text style={styles.label}>Username</Text>
+        <Card variant="elevated" style={styles.formCard}>
           <Controller
             control={control}
             name="username"
             render={({ field: { onChange, onBlur, value } }) => (
-              <TextInput
-                style={[styles.input, errors.username && styles.inputError]}
+              <TextField
+                label="Username Admin"
                 placeholder="Masukkan username"
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -154,55 +191,43 @@ export default function AdminLoginScreen() {
                 onBlur={onBlur}
                 onChangeText={onChange}
                 editable={!isSubmitting}
+                error={errors.username?.message}
               />
             )}
           />
-          {errors.username ? (
-            <Text style={styles.fieldError}>{errors.username.message}</Text>
-          ) : null}
 
-          {/* Password */}
-          <Text style={[styles.label, styles.labelGap]}>Password</Text>
           <Controller
             control={control}
             name="password"
             render={({ field: { onChange, onBlur, value } }) => (
-              <TextInput
-                style={[styles.input, errors.password && styles.inputError]}
+              <TextField
+                label="Password"
                 placeholder="Masukkan password"
                 secureTextEntry
                 value={value}
                 onBlur={onBlur}
                 onChangeText={onChange}
                 editable={!isSubmitting}
+                error={errors.password?.message}
               />
             )}
           />
-          {errors.password ? (
-            <Text style={styles.fieldError}>{errors.password.message}</Text>
-          ) : null}
 
-          {/* Submit */}
-          <TouchableOpacity
-            style={[styles.button, isSubmitting && styles.buttonDisabled]}
+          <Button
+            title="Masuk ke Panel"
             onPress={() => handleSubmit(onSubmit)()}
-            disabled={isSubmitting}
-            activeOpacity={0.8}
-          >
-            {isSubmitting ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={styles.buttonText}>Masuk</Text>
-            )}
-          </TouchableOpacity>
-        </View>
+            loading={isSubmitting}
+            style={styles.submitBtn}
+          />
+        </Card>
 
         <TouchableOpacity
           style={styles.configLink}
           onPress={openConfig}
           activeOpacity={0.75}
         >
-          <Text style={styles.configLinkText}>⚙ Pengaturan URL Server & Tes Koneksi</Text>
+          <Icon name="sliders" size={15} color={AdminPalette.accent} />
+          <Text style={styles.configLinkText}>Konfigurasi Server & Tes Koneksi</Text>
         </TouchableOpacity>
       </ScrollView>
 
@@ -213,23 +238,30 @@ export default function AdminLoginScreen() {
         onRequestClose={() => setConfigOpen(false)}
       >
         <View style={styles.modalBackdrop}>
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Konfigurasi Server</Text>
+          <Card variant="elevated" style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Konfigurasi Server</Text>
+              <TouchableOpacity
+                onPress={() => setConfigOpen(false)}
+                style={styles.closeBtn}
+                accessibilityLabel="Tutup"
+              >
+                <Icon name="x" size={16} color={AdminPalette.textSecondary} />
+              </TouchableOpacity>
+            </View>
 
-            <Text style={styles.label}>URL Server API</Text>
-            <TextInput
-              style={styles.input}
+            <TextField
+              label="URL Server API"
               value={urlInput}
               onChangeText={setUrlInput}
-              placeholder="http://192.168.1.2:8000/api/v1"
+              placeholder="http://192.168.1.10:8000/api/v1"
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
             />
 
-            <Text style={[styles.label, styles.labelGap]}>Device Key</Text>
-            <TextInput
-              style={styles.input}
+            <TextField
+              label="Device Key"
               value={keyInput}
               onChangeText={setKeyInput}
               placeholder="device-key"
@@ -238,20 +270,29 @@ export default function AdminLoginScreen() {
             />
 
             {connResult ? (
-              <Text style={styles.connResultText}>{connResult}</Text>
+              <View
+                style={[
+                  styles.connResultBox,
+                  connResult.ok ? styles.connOk : styles.connFail,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.connResultText,
+                    { color: connResult.ok ? SemanticPalette.success : SemanticPalette.danger },
+                  ]}
+                >
+                  {connResult.text}
+                </Text>
+              </View>
             ) : null}
 
-            <TouchableOpacity
-              style={[styles.button, testingConn && styles.buttonDisabled]}
+            <Button
+              title="Simpan & Tes Koneksi"
               onPress={handleSaveAndTest}
-              disabled={testingConn}
-            >
-              {testingConn ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={styles.buttonText}>Simpan & Tes Koneksi</Text>
-              )}
-            </TouchableOpacity>
+              loading={testingConn}
+              style={styles.modalPrimaryBtn}
+            />
 
             <View style={styles.modalActions}>
               <TouchableOpacity onPress={handleResetEnv} style={styles.modalSecondaryBtn}>
@@ -264,7 +305,7 @@ export default function AdminLoginScreen() {
                 <Text style={styles.modalCloseText}>Tutup</Text>
               </TouchableOpacity>
             </View>
-          </View>
+          </Card>
         </View>
       </Modal>
     </KeyboardAvoidingView>
@@ -272,147 +313,165 @@ export default function AdminLoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1, backgroundColor: '#f5f6fa' },
+  flex: {
+    flex: 1,
+    backgroundColor: AdminPalette.background,
+  },
+  topNav: {
+    paddingHorizontal: Space.lg,
+    alignItems: 'flex-start',
+  },
+  backKiosk: {
+    minHeight: 44,
+    paddingHorizontal: Space.md,
+    borderRadius: Radius.pill,
+    backgroundColor: AdminPalette.surface,
+    borderWidth: 1,
+    borderColor: AdminPalette.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  backKioskText: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: AdminPalette.textSecondary,
+  },
   container: {
     flexGrow: 1,
     justifyContent: 'center',
-    padding: 24,
+    paddingHorizontal: Space.lg,
+    paddingTop: Space.lg,
   },
   header: {
     alignItems: 'center',
-    marginBottom: 36,
+    marginBottom: Space.xl,
   },
-  appIcon: {
-    fontSize: 56,
-    marginBottom: 8,
+  logoMark: {
+    width: 52,
+    height: 52,
+    borderRadius: Radius.md,
+    backgroundColor: AdminPalette.primaryMuted,
+    borderWidth: 1,
+    borderColor: AdminPalette.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Space.md,
   },
   appName: {
-    fontSize: 28,
+    fontSize: 24,
     fontWeight: '700',
-    color: '#1a1a2e',
-    letterSpacing: 0.5,
+    color: AdminPalette.text,
+    letterSpacing: -0.3,
   },
   subtitle: {
-    fontSize: 14,
-    color: '#6b7280',
+    fontSize: 13,
+    color: AdminPalette.textSecondary,
     marginTop: 4,
-  },
-  errorBanner: {
-    backgroundColor: '#fef2f2',
-    borderColor: '#fca5a5',
-    borderWidth: 1,
-    borderRadius: 8,
-    padding: 12,
-    marginBottom: 16,
-  },
-  errorText: {
-    color: '#dc2626',
-    fontSize: 14,
     textAlign: 'center',
   },
-  form: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 24,
-    shadowColor: '#000',
-    shadowOpacity: 0.07,
-    shadowOffset: { width: 0, height: 2 },
-    shadowRadius: 8,
-    elevation: 3,
-  },
-  label: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#374151',
-    marginBottom: 6,
-  },
-  labelGap: {
-    marginTop: 16,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
-    color: '#111827',
-    backgroundColor: '#f9fafb',
-  },
-  inputError: {
-    borderColor: '#ef4444',
-  },
-  fieldError: {
-    color: '#ef4444',
-    fontSize: 12,
-    marginTop: 4,
-  },
-  button: {
-    backgroundColor: '#2563eb',
-    borderRadius: 10,
-    paddingVertical: 14,
+  errorBanner: {
+    flexDirection: 'row',
     alignItems: 'center',
-    marginTop: 24,
+    gap: Space.sm,
+    backgroundColor: SemanticPalette.dangerTint,
+    borderColor: SemanticPalette.dangerBorder,
+    borderWidth: 1,
+    borderRadius: Radius.md,
+    padding: Space.md,
+    marginBottom: Space.md,
   },
-  buttonDisabled: {
-    opacity: 0.6,
+  errorText: {
+    flex: 1,
+    color: SemanticPalette.danger,
+    fontSize: 13,
+    fontWeight: '500',
   },
-  buttonText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '700',
+  formCard: {
+    padding: Space.lg,
+  },
+  submitBtn: {
+    marginTop: Space.sm,
   },
   configLink: {
-    marginTop: 20,
+    marginTop: Space.lg,
+    minHeight: 48,
+    flexDirection: 'row',
     alignItems: 'center',
-    padding: 8,
+    justifyContent: 'center',
+    gap: 8,
   },
   configLinkText: {
-    color: '#2563eb',
-    fontSize: 13,
+    color: AdminPalette.primary,
+    fontSize: 14,
     fontWeight: '600',
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    backgroundColor: 'rgba(13, 23, 33, 0.45)',
     justifyContent: 'center',
-    padding: 20,
+    padding: Space.lg,
   },
   modalCard: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 20,
+    padding: Space.lg,
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: Space.md,
   },
   modalTitle: {
-    fontSize: 18,
+    fontSize: 17,
     fontWeight: '700',
-    color: '#111827',
-    marginBottom: 14,
+    color: AdminPalette.text,
+  },
+  closeBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: Radius.pill,
+    backgroundColor: AdminPalette.surfaceMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  connResultBox: {
+    padding: Space.md,
+    borderRadius: Radius.sm,
+    borderWidth: 1,
+    marginBottom: Space.md,
+  },
+  connOk: {
+    backgroundColor: SemanticPalette.successTint,
+    borderColor: SemanticPalette.successBorder,
+  },
+  connFail: {
+    backgroundColor: SemanticPalette.dangerTint,
+    borderColor: SemanticPalette.dangerBorder,
   },
   connResultText: {
-    marginTop: 12,
     fontSize: 13,
-    color: '#374151',
-    backgroundColor: '#f3f4f6',
-    padding: 10,
-    borderRadius: 8,
+    fontWeight: '500',
+  },
+  modalPrimaryBtn: {
+    marginTop: Space.xs,
   },
   modalActions: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: 14,
+    marginTop: Space.md,
   },
   modalSecondaryBtn: {
-    paddingVertical: 8,
-    paddingHorizontal: 10,
+    minHeight: 40,
+    justifyContent: 'center',
+    paddingHorizontal: Space.sm,
   },
   modalSecondaryText: {
-    color: '#2563eb',
+    color: AdminPalette.primary,
     fontSize: 13,
     fontWeight: '600',
   },
   modalCloseText: {
-    color: '#6b7280',
+    color: AdminPalette.textSecondary,
     fontSize: 13,
     fontWeight: '600',
   },

@@ -1,17 +1,29 @@
 import React from 'react';
-import {
-  StyleSheet,
-  View,
-  type ViewProps,
-} from 'react-native';
+import { StyleSheet, View, type ViewProps } from 'react-native';
+
+import { AdminPalette, Radius, Shadow, Space } from '@/constants/theme';
 
 interface CardProps extends ViewProps {
   children: React.ReactNode;
+  variant?: 'default' | 'muted' | 'elevated';
 }
 
-export function Card({ children, style, ...rest }: CardProps) {
+export function Card({
+  children,
+  style,
+  variant = 'default',
+  ...rest
+}: CardProps) {
   return (
-    <View style={[styles.card, style]} {...rest}>
+    <View
+      style={[
+        styles.card,
+        variant === 'muted' && styles.muted,
+        variant === 'elevated' && Shadow.subtle,
+        style,
+      ]}
+      {...rest}
+    >
       {children}
     </View>
   );
@@ -19,15 +31,14 @@ export function Card({ children, style, ...rest }: CardProps) {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 16,
-    // Android shadow
-    elevation: 3,
-    // iOS shadow
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
+    backgroundColor: AdminPalette.surface,
+    borderRadius: Radius.md,
+    padding: Space.lg,
+    borderWidth: 1,
+    borderColor: AdminPalette.border,
+  },
+  muted: {
+    backgroundColor: AdminPalette.surfaceMuted,
+    borderColor: AdminPalette.border,
   },
 });

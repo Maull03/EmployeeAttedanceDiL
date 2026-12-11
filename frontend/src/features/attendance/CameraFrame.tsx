@@ -1,10 +1,9 @@
-/**
- * CameraFrame — tampilan kamera dengan overlay oval untuk layar scan.
- */
 import { View, StyleSheet } from 'react-native';
 import { CameraView } from 'expo-camera';
 import type { RefObject } from 'react';
 import type { CameraView as CameraViewType } from 'expo-camera';
+
+import { KioskPalette, Radius } from '@/constants/theme';
 
 interface CameraFrameProps {
   cameraRef: RefObject<CameraViewType | null>;
@@ -21,20 +20,27 @@ export function CameraFrame({ cameraRef }: CameraFrameProps) {
         videoQuality="480p"
         mute
       />
-      {/* Overlay oval bingkai wajah */}
       <View style={styles.overlay} pointerEvents="none">
+        <View style={styles.cornerTL} />
+        <View style={styles.cornerTR} />
+        <View style={styles.cornerBL} />
+        <View style={styles.cornerBR} />
         <View style={styles.ovalBorder} />
       </View>
     </View>
   );
 }
 
+const CORNER_LEN = 22;
+
 const styles = StyleSheet.create({
   container: {
     width: '100%',
     aspectRatio: 3 / 4,
     backgroundColor: '#000',
-    borderRadius: 20,
+    borderRadius: Radius.lg,
+    borderWidth: 1,
+    borderColor: KioskPalette.border,
     overflow: 'hidden',
     position: 'relative',
   },
@@ -45,11 +51,51 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   ovalBorder: {
-    width: '70%',
-    height: '75%',
+    width: '66%',
+    height: '72%',
     borderRadius: 200,
-    borderWidth: 3,
-    borderColor: 'rgba(255, 255, 255, 0.75)',
+    borderWidth: 2,
+    borderColor: 'rgba(106, 196, 183, 0.7)',
     borderStyle: 'dashed',
+  },
+  cornerTL: {
+    position: 'absolute',
+    top: 16,
+    left: 16,
+    width: CORNER_LEN,
+    height: CORNER_LEN,
+    borderTopWidth: 2.5,
+    borderLeftWidth: 2.5,
+    borderColor: KioskPalette.accent,
+  },
+  cornerTR: {
+    position: 'absolute',
+    top: 16,
+    right: 16,
+    width: CORNER_LEN,
+    height: CORNER_LEN,
+    borderTopWidth: 2.5,
+    borderRightWidth: 2.5,
+    borderColor: KioskPalette.accent,
+  },
+  cornerBL: {
+    position: 'absolute',
+    bottom: 16,
+    left: 16,
+    width: CORNER_LEN,
+    height: CORNER_LEN,
+    borderBottomWidth: 2.5,
+    borderLeftWidth: 2.5,
+    borderColor: KioskPalette.accent,
+  },
+  cornerBR: {
+    position: 'absolute',
+    bottom: 16,
+    right: 16,
+    width: CORNER_LEN,
+    height: CORNER_LEN,
+    borderBottomWidth: 2.5,
+    borderRightWidth: 2.5,
+    borderColor: KioskPalette.accent,
   },
 });

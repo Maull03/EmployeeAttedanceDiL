@@ -1,4 +1,12 @@
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+
+import { Icon } from '@/components/Icon';
+import {
+  AdminPalette,
+  Radius,
+  SemanticPalette,
+  Space,
+} from '@/constants/theme';
 import type { PoseCapture } from './useFaceCapture';
 
 interface PoseGuideProps {
@@ -7,27 +15,58 @@ interface PoseGuideProps {
   onSelectPose: (index: number) => void;
 }
 
-const POSE_ICONS: Record<string, string> = {
-  'Depan': '😐',
-  'Sedikit ke kiri': '😶',
-  'Sedikit ke kanan': '😶',
-  'Sedikit ke atas': '🙂',
-  'Sedikit ke bawah': '🙄',
+const POSE_SHORT: Record<string, string> = {
+  Depan: 'Depan',
+  'Sedikit ke kiri': 'Kiri',
+  'Sedikit ke kanan': 'Kanan',
+  'Sedikit ke atas': 'Atas',
+  'Sedikit ke bawah': 'Bawah',
 };
 
-export function PoseGuide({ captures, activePoseIndex, onSelectPose }: PoseGuideProps) {
+const POSE_DOT_OFFSET: Record<string, { dx: number; dy: number }> = {
+  Depan: { dx: 0, dy: 0 },
+  'Sedikit ke kiri': { dx: -6, dy: 0 },
+  'Sedikit ke kanan': { dx: 6, dy: 0 },
+  'Sedikit ke atas': { dx: 0, dy: -6 },
+  'Sedikit ke bawah': { dx: 0, dy: 6 },
+};
+
+export function PoseGuide({
+  captures,
+  activePoseIndex,
+  onSelectPose,
+}: PoseGuideProps) {
   return (
     <View style={styles.container}>
       {captures.map((cap, index) => {
         const isActive = index === activePoseIndex;
         const isCaptured = cap.uri !== null;
         const isFailed = cap.ok === false;
+        const isPassed = cap.ok === true;
 
-        let borderColor = '#d1d5db';
-        if (isActive) borderColor = '#2563eb';
-        else if (isFailed) borderColor = '#dc2626';
-        else if (cap.ok === true) borderColor = '#16a34a';
-        else if (isCaptured) borderColor = '#f59e0b';
+        let borderColor: string = AdminPalette.borderStrong;
+        let bgColor: string = AdminPalette.surface;
+        let dotColor: string = AdminPalette.textMuted;
+
+        if (isActive) {
+          borderColor = AdminPalette.primary;
+          bgColor = AdminPalette.primaryMuted;
+          dotColor = AdminPalette.primary;
+        } else if (isFailed) {
+          borderColor = SemanticPalette.danger;
+          bgColor = SemanticPalette.dangerTint;
+          dotColor = SemanticPalette.danger;
+        } else if (isPassed) {
+          borderColor = SemanticPalette.success;
+          bgColor = SemanticPalette.successTint;
+          dotColor = SemanticPalette.success;
+        } else if (isCaptured) {
+          borderColor = AdminPalette.accent;
+          bgColor = AdminPalette.accentMuted;
+          dotColor = AdminPalette.accent;
+        }
+
+        const offset = POSE_DOT_OFFSET[cap.pose] ?? { dx: 0, dy: 0 };
 
         return (
           <TouchableOpacity
@@ -41,39 +80,52 @@ export function PoseGuide({ captures, activePoseIndex, onSelectPose }: PoseGuide
             <View
               style={[
                 styles.poseCircle,
-                { borderColor },
-                isActive && styles.poseCircleActive,
+                { borderColor, backgroundColor: bgColor },
               ]}
             >
-              <Text style={styles.poseIcon}>{POSE_ICONS[cap.pose] ?? '😐'}</Text>
-              {isCaptured && (
+              {/* Directional gaze dot */}
+              <View
+                style={[
+                  styles.gazeDot,
+                  {
+                    backgroundColor: dotColor,
+                    transform: [{ translateX: offset.dx }, { translateY: offset.dy }],
+                  },
+                ]}
+              />
+
+              {isCaptured ? (
                 <View
                   style={[
-                    styles.statusDot,
+                    styles.statusBadge,
                     isFailed
-                      ? styles.dotFail
-                      : cap.ok === true
-                        ? styles.dotOk
-                        : styles.dotPending,
+                      ? styles.badgeFail
+                      : isPassed
+                        ? styles.badgePass
+                        : styles.badgeCaptured,
                   ]}
                 >
-                  <Text style={styles.dotText}>
-                    {isFailed ? '✗' : cap.ok === true ? '✔' : '●'}
-                  </Text>
+                  {isFailed ? (
+                    <Icon name="x" size={9} color="#FFFFFF" />
+                  ) : isPassed ? (
+                    <Icon name="check" size={9} color="#FFFFFF" />
+                  ) : (
+                    <View style={styles.capturedDot} />
+                  )}
                 </View>
-              )}
+              ) : null}
             </View>
+
             <Text
-              style={[styles.poseLabel, isActive && styles.poseLabelActive]}
-              numberOfLines={2}
+              style={[
+                styles.poseLabel,
+                isActive && styles.poseLabelActive,
+                isFailed && styles.poseLabelFail,
+              ]}
+              numberOfLines={1}
             >
-              {cap.pose}
+              {POSE_SHORT[cap.pose] ?? cap.pose}
             </Text>
-            {isFailed && cap.reason && (
-              <Text style={styles.poseError} numberOfLines={2}>
-                {friendlyReason(cap.reason)}
-              </Text>
-            )}
           </TouchableOpacity>
         );
       })}
@@ -81,56 +133,73 @@ export function PoseGuide({ captures, activePoseIndex, onSelectPose }: PoseGuide
   );
 }
 
-function friendlyReason(reason: string): string {
-  const map: Record<string, string> = {
-    NO_FACE: 'Wajah tidak terdeteksi',
-    MULTIPLE_FACES: 'Lebih dari 1 wajah',
-    FACE_TOO_SMALL: 'Wajah terlalu kecil',
-    IMAGE_BLURRY: 'Gambar buram',
-  };
-  return map[reason] ?? reason;
-}
-
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingHorizontal: 8,
-    paddingVertical: 12,
+    justifyContent: 'space-between',
+    gap: Space.xs,
+    paddingTop: Space.sm,
   },
   poseItem: {
+    flex: 1,
     alignItems: 'center',
-    width: 60,
+    minHeight: 68,
   },
   poseCircle: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
-    borderWidth: 2.5,
-    backgroundColor: '#f9fafb',
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 2,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 4,
+    marginBottom: 6,
   },
-  poseCircleActive: {
-    backgroundColor: '#eff6ff',
+  gazeDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
   },
-  poseIcon: { fontSize: 22 },
-  statusDot: {
+  statusBadge: {
     position: 'absolute',
-    bottom: -2,
-    right: -2,
-    width: 18,
-    height: 18,
+    bottom: -3,
+    right: -3,
+    width: 17,
+    height: 17,
     borderRadius: 9,
-    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  dotOk: { backgroundColor: '#16a34a' },
-  dotFail: { backgroundColor: '#dc2626' },
-  dotPending: { backgroundColor: '#f59e0b' },
-  dotText: { color: '#fff', fontSize: 10, fontWeight: '700' },
-  poseLabel: { fontSize: 10, color: '#6b7280', textAlign: 'center' },
-  poseLabelActive: { color: '#2563eb', fontWeight: '700' },
-  poseError: { fontSize: 9, color: '#dc2626', textAlign: 'center', marginTop: 2 },
+  badgePass: {
+    backgroundColor: SemanticPalette.success,
+  },
+  badgeFail: {
+    backgroundColor: SemanticPalette.danger,
+  },
+  badgeCaptured: {
+    backgroundColor: AdminPalette.accent,
+  },
+  capturedDot: {
+    width: 5,
+    height: 5,
+    borderRadius: 3,
+    backgroundColor: '#FFFFFF',
+  },
+  poseLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: AdminPalette.textSecondary,
+    textAlign: 'center',
+  },
+  poseLabelActive: {
+    color: AdminPalette.primary,
+    fontWeight: '700',
+  },
+  poseLabelFail: {
+    color: SemanticPalette.danger,
+  },
+  pillHint: {
+    borderRadius: Radius.sm,
+  },
 });

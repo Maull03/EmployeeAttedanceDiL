@@ -3,6 +3,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { router } from 'expo-router';
 
 import { createEmployee } from '@/api/employees';
+import { Card } from '@/components/Card';
+import { AdminPalette, Space } from '@/constants/theme';
 import { EmployeeForm, type EmployeeFormValues } from '@/features/employees/EmployeeForm';
 
 export default function NewEmployeeScreen() {
@@ -29,15 +31,25 @@ export default function NewEmployeeScreen() {
 
   return (
     <View style={styles.container}>
-      <EmployeeForm
-        onSubmit={(data) => mutate(data)}
-        loading={isPending}
-        isEdit={false}
-      />
+      <Card style={styles.card}>
+        <EmployeeForm
+          onSubmit={(data) => mutate(data)}
+          loading={isPending}
+          isEdit={false}
+        />
+      </Card>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f6fa' },
+  container: {
+    flex: 1,
+    backgroundColor: AdminPalette.background,
+    padding: Space.lg,
+  },
+  card: {
+    padding: 0,
+    overflow: 'hidden',
+  },
 });

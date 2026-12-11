@@ -1,11 +1,10 @@
-/**
- * ResultView — layar penuh hasil absensi (hijau = diterima, merah = ditolak).
- * Otomatis kembali ke idle setelah 4 detik.
- */
 import { useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, StatusBar } from 'react-native';
+
 import type { VerifyResponse } from '@/api/types';
+import { Icon } from '@/components/Icon';
 import { REASON_MESSAGES } from '@/constants/messages';
+import { KioskPalette, Radius, Space } from '@/constants/theme';
 import { formatWIB } from '@/lib/time';
 
 interface ResultViewProps {
@@ -17,7 +16,6 @@ interface ResultViewProps {
 export function ResultView({ result, onRepeat, onDone }: ResultViewProps) {
   const accepted = result.status === 'accepted';
 
-  // Otomatis kembali setelah 4 detik
   useEffect(() => {
     const timer = setTimeout(onDone, 4000);
     return () => clearTimeout(timer);
@@ -28,44 +26,78 @@ export function ResultView({ result, onRepeat, onDone }: ResultViewProps) {
     ? (REASON_MESSAGES[reason] ?? result.message)
     : result.message;
 
+  const accentColor = accepted ? KioskPalette.success : KioskPalette.danger;
+  const tintBg = accepted ? KioskPalette.successTint : KioskPalette.dangerTint;
+
   return (
-    <View style={[styles.container, accepted ? styles.bgAccepted : styles.bgRejected]}>
-      {/* Ikon */}
-      <Text style={styles.icon}>{accepted ? '✅' : '❌'}</Text>
+    <View style={styles.container}>
+      <StatusBar barStyle="light-content" />
 
-      {/* Status */}
-      <Text style={styles.statusText}>
-        {accepted ? 'Absensi Berhasil' : 'Absensi Ditolak'}
-      </Text>
+      <View style={[styles.card, { borderColor: accentColor }]}>
+        <View style={[styles.iconCircle, { backgroundColor: tintBg, borderColor: accentColor }]}>
+          <Icon
+            name={accepted ? 'check' : 'x'}
+            size={30}
+            color={accepted ? '#5CD6A8' : '#F08C8C'}
+          />
+        </View>
 
-      {/* Detail */}
-      {accepted && result.employee && (
-        <>
-          <Text style={styles.name}>{result.employee.full_name}</Text>
-          <Text style={styles.detail}>
-            {result.attendance?.type === 'check_in' ? 'Absen Masuk' : 'Absen Pulang'}
+        <View style={[styles.statusBadge, { backgroundColor: tintBg }]}>
+          <Text style={[styles.statusBadgeText, { color: accepted ? '#5CD6A8' : '#F08C8C' }]}>
+            {accepted ? 'TERVERIFIKASI' : 'DITOLAK'}
           </Text>
-          {result.attendance?.at && (
-            <Text style={styles.time}>{formatWIB(result.attendance.at)}</Text>
-          )}
-        </>
-      )}
+        </View>
 
-      {!accepted && (
-        <Text style={styles.reason}>{message}</Text>
-      )}
+        <Text style={styles.statusText}>
+          {accepted ? 'Absensi Berhasil' : 'Absensi Ditolak'}
+        </Text>
 
-      {/* Tombol */}
-      <View style={styles.buttons}>
-        <TouchableOpacity style={styles.repeatButton} onPress={onRepeat}>
-          <Text style={styles.repeatText}>Ulangi</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.doneButton} onPress={onDone}>
-          <Text style={styles.doneText}>Selesai</Text>
-        </TouchableOpacity>
+        {accepted && result.employee ? (
+          <View style={styles.detailCard}>
+            <Text style={styles.name}>{result.employee.full_name}</Text>
+            <Text style={styles.code}>{result.employee.employee_code}</Text>
+            <View style={styles.metaRow}>
+              <Text style={styles.metaLabel}>Jenis</Text>
+              <Text style={styles.metaValue}>
+                {result.attendance?.type === 'check_in' ? 'Absen Masuk' : 'Absen Pulang'}
+              </Text>
+            </View>
+            {result.attendance?.at ? (
+              <View style={styles.metaRow}>
+                <Text style={styles.metaLabel}>Waktu (WIB)</Text>
+                <Text style={[styles.metaValue, styles.tabular]}>
+                  {formatWIB(result.attendance.at)}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        {!accepted ? (
+          <View style={styles.reasonBox}>
+            <Text style={styles.reasonText}>{message}</Text>
+          </View>
+        ) : null}
+
+        <View style={styles.buttons}>
+          <TouchableOpacity
+            style={styles.repeatButton}
+            onPress={onRepeat}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.repeatText}>Ulangi</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.doneButton}
+            onPress={onDone}
+            activeOpacity={0.85}
+          >
+            <Text style={styles.doneText}>Selesai</Text>
+          </TouchableOpacity>
+        </View>
+
+        <Text style={styles.autoClose}>Kembali otomatis dalam 4 detik</Text>
       </View>
-
-      <Text style={styles.autoClose}>Kembali otomatis dalam 4 detik…</Text>
     </View>
   );
 }
@@ -75,70 +107,135 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 32,
+    backgroundColor: KioskPalette.background,
+    padding: Space.lg,
   },
-  bgAccepted: { backgroundColor: '#16a34a' },
-  bgRejected: { backgroundColor: '#dc2626' },
-  icon: { fontSize: 72, marginBottom: 16 },
+  card: {
+    width: '100%',
+    backgroundColor: KioskPalette.surface,
+    borderRadius: Radius.lg,
+    borderWidth: 1.5,
+    padding: Space.xl,
+    alignItems: 'center',
+  },
+  iconCircle: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Space.md,
+  },
+  statusBadge: {
+    paddingHorizontal: Space.md,
+    paddingVertical: 4,
+    borderRadius: Radius.pill,
+    marginBottom: Space.sm,
+  },
+  statusBadgeText: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.8,
+  },
   statusText: {
-    fontSize: 28,
-    fontWeight: '900',
-    color: '#fff',
+    fontSize: 24,
+    fontWeight: '700',
+    color: KioskPalette.text,
     textAlign: 'center',
-    marginBottom: 12,
+    marginBottom: Space.lg,
+  },
+  detailCard: {
+    width: '100%',
+    backgroundColor: KioskPalette.background,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: KioskPalette.border,
+    padding: Space.lg,
+    gap: Space.sm,
   },
   name: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: '#fff',
-    textAlign: 'center',
-    marginBottom: 4,
-  },
-  detail: {
-    fontSize: 16,
-    color: 'rgba(255,255,255,0.85)',
-    textAlign: 'center',
-    marginBottom: 4,
-  },
-  time: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#fff',
-    textAlign: 'center',
-    marginBottom: 24,
-  },
-  reason: {
     fontSize: 18,
-    color: '#fff',
+    fontWeight: '700',
+    color: KioskPalette.text,
     textAlign: 'center',
-    marginBottom: 32,
-    lineHeight: 26,
+  },
+  code: {
+    fontSize: 13,
+    color: KioskPalette.textSecondary,
+    textAlign: 'center',
+    marginBottom: Space.xs,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderTopWidth: 1,
+    borderTopColor: KioskPalette.border,
+    paddingTop: Space.sm,
+  },
+  metaLabel: {
+    fontSize: 13,
+    color: KioskPalette.textSecondary,
+  },
+  metaValue: {
+    fontSize: 14,
     fontWeight: '600',
+    color: KioskPalette.text,
+  },
+  tabular: {
+    fontVariant: ['tabular-nums'],
+  },
+  reasonBox: {
+    width: '100%',
+    backgroundColor: KioskPalette.dangerTint,
+    borderRadius: Radius.md,
+    padding: Space.lg,
+  },
+  reasonText: {
+    fontSize: 15,
+    color: '#F3B7B7',
+    textAlign: 'center',
+    lineHeight: 22,
+    fontWeight: '500',
   },
   buttons: {
+    width: '100%',
     flexDirection: 'row',
-    gap: 12,
-    marginTop: 24,
+    gap: Space.md,
+    marginTop: Space.xl,
   },
   repeatButton: {
-    backgroundColor: 'rgba(255,255,255,0.2)',
-    borderRadius: 10,
-    paddingVertical: 14,
-    paddingHorizontal: 28,
-    borderWidth: 1.5,
-    borderColor: 'rgba(255,255,255,0.5)',
+    flex: 1,
+    minHeight: 48,
+    backgroundColor: KioskPalette.surfaceElevated,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: KioskPalette.borderStrong,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  repeatText: { color: '#fff', fontWeight: '700', fontSize: 15 },
+  repeatText: {
+    color: KioskPalette.text,
+    fontWeight: '600',
+    fontSize: 15,
+  },
   doneButton: {
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    paddingVertical: 14,
-    paddingHorizontal: 28,
+    flex: 1,
+    minHeight: 48,
+    backgroundColor: KioskPalette.accent,
+    borderRadius: Radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  doneText: { fontWeight: '700', fontSize: 15, color: '#1f2937' },
+  doneText: {
+    fontWeight: '700',
+    fontSize: 15,
+    color: KioskPalette.accentInk,
+  },
   autoClose: {
-    marginTop: 20,
-    fontSize: 13,
-    color: 'rgba(255,255,255,0.7)',
+    marginTop: Space.md,
+    fontSize: 12,
+    color: KioskPalette.textMuted,
   },
 });

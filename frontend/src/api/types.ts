@@ -190,15 +190,22 @@ export interface EvaluationTrialConfig {
 
 export interface EvaluationTrial {
   id: number;
-  scenario: EvaluationScenario;
-  variant: EvaluationVariant;
-  lighting: EvaluationLighting;
-  distance_cm: EvaluationDistance;
-  subject_employee_id: number;
-  note?: string;
+  scenario: EvaluationScenario | null;
+  variant: EvaluationVariant | null;
+  lighting: EvaluationLighting | null;
+  distance_cm: EvaluationDistance | number | null;
+  subject_employee_id: number | null;
+  note?: string | null;
   status: 'accepted' | 'rejected';
-  reason: AttendanceReason | null;
+  reason: AttendanceReason | string | null;
   created_at: string;
+  challenge_kind?: string | null;
+  match_distance?: number | null;
+  matched_employee_id?: number | null;
+  liveness_passed?: boolean | null;
+  processing_ms?: number | null;
+  is_valid_trial?: boolean;
+  metrics?: Record<string, unknown> | null;
 }
 
 export interface ScenarioSummary {
@@ -209,6 +216,50 @@ export interface ScenarioSummary {
   frr_percent: number;
   attack_rejection_rate_percent: number;
   liveness_rejected: number;
+  identity_rejected?: number;
+  misidentified?: number;
+  other_rejected?: number;
+  technical_excluded?: number;
+  accuracy_percent?: number;
+}
+
+export interface EvaluationEerInfo {
+  available: boolean;
+  reason?: string | null;
+  eer_percent?: number | null;
+  threshold?: number | null;
+  far_at_threshold_percent?: number | null;
+  frr_at_threshold_percent?: number | null;
+  genuine_distance_count?: number;
+  impostor_distance_count?: number;
+}
+
+export interface EvaluationMatrixInfo {
+  complete: boolean;
+  target_total: number;
+  actual_valid_total: number;
+  incomplete_scenarios?: string[];
+  missing_per_scenario?: Record<string, number>;
+  expected_cell_count?: number;
+  incomplete_cells_count?: number;
+}
+
+export interface EvaluationOverallInfo {
+  total_trials_recorded: number;
+  total_valid_trials: number;
+  total_target_trials: number;
+  technical_excluded: number;
+  genuine_total: number;
+  genuine_accepted: number;
+  genuine_rejected: number;
+  frr_percent: number;
+  attack_total: number;
+  attack_accepted: number;
+  attack_rejected: number;
+  far_percent: number;
+  attack_rejection_rate_percent: number;
+  overall_accuracy_percent: number;
+  zero_denominator_scenarios?: string[];
 }
 
 export interface EvaluationSummary {
@@ -218,7 +269,12 @@ export interface EvaluationSummary {
     PRINT: ScenarioSummary;
     SCREEN: ScenarioSummary;
   };
-  breakdown: Record<string, unknown>;
+  breakdown: {
+    overall?: EvaluationOverallInfo;
+    experiment_matrix?: EvaluationMatrixInfo;
+    eer?: EvaluationEerInfo;
+    [key: string]: unknown;
+  };
 }
 
 // ── Error ────────────────────────────────────────────────────

@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   Alert,
   Switch,
+  StatusBar,
 } from 'react-native';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -17,13 +18,27 @@ import {
   deleteEvaluationTrial,
   exportEvaluationCSV,
 } from '@/api/evaluation';
-import { useTestModeStore } from '@/store/testMode';
-import { TrialConfigForm } from '@/features/evaluation/TrialConfigForm';
-import { SummaryTable } from '@/features/evaluation/SummaryTable';
-import { formatWIBShortDateTime } from '@/lib/time';
 import type { EvaluationTrial, EvaluationScenario } from '@/api/types';
+import { Badge } from '@/components/Badge';
+import { EmptyState } from '@/components/EmptyState';
+import { ErrorState } from '@/components/ErrorState';
+import { Icon } from '@/components/Icon';
+import { Loading } from '@/components/Loading';
+import { ScreenHeader } from '@/components/ScreenHeader';
+import {
+  AdminPalette,
+  Radius,
+  SemanticPalette,
+  Space,
+  Typography,
+} from '@/constants/theme';
+import { SummaryTable } from '@/features/evaluation/SummaryTable';
+import { TrialConfigForm } from '@/features/evaluation/TrialConfigForm';
+import { formatWIBShortDateTime } from '@/lib/time';
+import { useTestModeStore } from '@/store/testMode';
 
 type Tab = 'config' | 'trials' | 'summary';
+type ScenarioFilter = 'ALL' | EvaluationScenario;
 
 const SCENARIO_LABEL: Record<EvaluationScenario, string> = {
   REAL: 'Nyata',
@@ -33,24 +48,24 @@ const SCENARIO_LABEL: Record<EvaluationScenario, string> = {
 
 export default function EvaluationScreen() {
   const [activeTab, setActiveTab] = useState<Tab>('config');
+  const [scenarioFilter, setScenarioFilter] = useState<ScenarioFilter>('ALL');
   const [isExporting, setIsExporting] = useState(false);
 
   const { isActive, toggle } = useTestModeStore();
   const queryClient = useQueryClient();
 
-  // ── Data percobaan ─────────────────────────────────────────
   const {
     data: trials,
     isLoading: loadingTrials,
     isError: errorTrials,
     refetch: refetchTrials,
   } = useQuery({
-    queryKey: ['evaluation-trials'],
-    queryFn: () => getEvaluationTrials(),
+    queryKey: ['evaluation-trials', scenarioFilter],
+    queryFn: () =>
+      getEvaluationTrials(scenarioFilter === 'ALL' ? undefined : scenarioFilter),
     enabled: activeTab === 'trials',
   });
 
-  // ── Ringkasan FAR/FRR ──────────────────────────────────────
   const {
     data: summary,
     isLoading: loadingSummary,
@@ -62,7 +77,6 @@ export default function EvaluationScreen() {
     enabled: activeTab === 'summary',
   });
 
-  // ── Hapus percobaan ────────────────────────────────────────
   const { mutate: doDelete } = useMutation({
     mutationFn: (id: number) => deleteEvaluationTrial(id),
     onSuccess: () => {
@@ -73,9 +87,10 @@ export default function EvaluationScreen() {
   });
 
   const handleDelete = (trial: EvaluationTrial) => {
+    const label = trial.scenario ? SCENARIO_LABEL[trial.scenario] : 'Tanpa skenario';
     Alert.alert(
       'Hapus Percobaan',
-      `Hapus percobaan #${trial.id} (${SCENARIO_LABEL[trial.scenario]})?`,
+      `Hapus data percobaan #${trial.id} (${label})?`,
       [
         { text: 'Batal', style: 'cancel' },
         { text: 'Hapus', style: 'destructive', onPress: () => doDelete(trial.id) },
@@ -96,125 +111,156 @@ export default function EvaluationScreen() {
 
   return (
     <View style={styles.container}>
-      {/* ── Header ──────────────────────────────────────── */}
-      <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <Text style={styles.title}>Evaluasi FAR/FRR</Text>
-          {/* Banner mode pengujian aktif */}
-          {isActive && (
-            <View style={styles.activeBadge}>
-              <Text style={styles.activeBadgeText}>MODE PENGUJIAN AKTIF</Text>
-            </View>
-          )}
-        </View>
-        {activeTab === 'summary' && (
-          <TouchableOpacity
-            style={[styles.exportBtn, isExporting && styles.btnDisabled]}
-            onPress={handleExport}
-            disabled={isExporting}
-            activeOpacity={0.8}
-          >
-            {isExporting ? (
-              <ActivityIndicator size="small" color="#2563eb" />
-            ) : (
-              <Text style={styles.exportBtnText}>↓ CSV</Text>
-            )}
-          </TouchableOpacity>
-        )}
-      </View>
+      <StatusBar barStyle="dark-content" />
 
-      {/* ── Saklar Mode Pengujian ───────────────────────── */}
-      <View style={styles.switchRow}>
+      <ScreenHeader
+        title="Evaluasi Biometrik"
+        subtitle="Pengujian FAR, FRR, ARR, EER & Matriks 168 Trial"
+        right={
+          activeTab === 'summary' ? (
+            <TouchableOpacity
+              style={[styles.exportBtn, isExporting && styles.btnDisabled]}
+              onPress={handleExport}
+              disabled={isExporting}
+              activeOpacity={0.8}
+            >
+              {isExporting ? (
+                <ActivityIndicator size="small" color={AdminPalette.primary} />
+              ) : (
+                <>
+                  <Icon name="download" size={14} color={AdminPalette.primary} />
+                  <Text style={styles.exportBtnText}>CSV</Text>
+                </>
+              )}
+            </TouchableOpacity>
+          ) : (
+            <Badge
+              label={isActive ? 'Dry-Run Aktif' : 'Nonaktif'}
+              tone={isActive ? 'warning' : 'neutral'}
+            />
+          )
+        }
+        bottom={
+          <View style={styles.segmentTrack}>
+            {(
+              [
+                { key: 'config', label: 'Konfigurasi' },
+                { key: 'trials', label: 'Percobaan' },
+                { key: 'summary', label: 'Ringkasan' },
+              ] as const
+            ).map((tab) => {
+              const selected = activeTab === tab.key;
+              return (
+                <TouchableOpacity
+                  key={tab.key}
+                  style={[styles.segmentItem, selected && styles.segmentActive]}
+                  onPress={() => setActiveTab(tab.key)}
+                  activeOpacity={0.8}
+                >
+                  <Text
+                    style={[
+                      styles.segmentLabel,
+                      selected && styles.segmentLabelActive,
+                    ]}
+                  >
+                    {tab.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        }
+      />
+
+      {/* Dry-run switch strip */}
+      <View style={[styles.switchRow, isActive && styles.switchRowActive]}>
         <View style={styles.switchInfo}>
-          <Text style={styles.switchLabel}>Aktifkan Mode Pengujian</Text>
+          <Text style={styles.switchLabel}>Mode Pengujian (Dry-Run)</Text>
           <Text style={styles.switchSub}>
-            Scan akan menggunakan dry_run — tidak mencatat absensi nyata
+            Scan di kiosk mencatat trial evaluasi tanpa mengubah absensi harian.
           </Text>
         </View>
         <Switch
           value={isActive}
           onValueChange={toggle}
-          trackColor={{ false: '#d1d5db', true: '#93c5fd' }}
-          thumbColor={isActive ? '#2563eb' : '#f4f3f4'}
+          trackColor={{ false: AdminPalette.borderStrong, true: AdminPalette.accent }}
+          thumbColor="#FFFFFF"
         />
       </View>
 
-      {/* ── Tab bar ─────────────────────────────────────── */}
-      <View style={styles.tabBar}>
-        {(['config', 'trials', 'summary'] as Tab[]).map((tab) => (
-          <TouchableOpacity
-            key={tab}
-            style={[styles.tab, activeTab === tab && styles.tabActive]}
-            onPress={() => setActiveTab(tab)}
-          >
-            <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>
-              {tab === 'config' ? '⚙ Konfigurasi' : tab === 'trials' ? '📋 Percobaan' : '📊 Ringkasan'}
-            </Text>
-          </TouchableOpacity>
-        ))}
-      </View>
+      {activeTab === 'config' ? <TrialConfigForm /> : null}
 
-      {/* ── Konten tab ──────────────────────────────────── */}
-      {activeTab === 'config' && (
-        <View style={styles.configNote}>
-          <Text style={styles.configNoteText}>
-            ⚠ Mode pengujian {isActive ? 'aktif' : 'tidak aktif'}.{' '}
-            {isActive
-              ? 'Layar scan akan mengirim metadata uji ke server.'
-              : 'Aktifkan saklar di atas untuk memulai pengujian.'}
-          </Text>
-          <TrialConfigForm />
-        </View>
-      )}
+      {activeTab === 'trials' ? (
+        <View style={styles.trialsWrap}>
+          <View style={styles.filterStrip}>
+            {(
+              [
+                { key: 'ALL', label: 'Semua' },
+                { key: 'REAL', label: 'REAL' },
+                { key: 'PRINT', label: 'PRINT' },
+                { key: 'SCREEN', label: 'SCREEN' },
+              ] as const
+            ).map((opt) => {
+              const active = scenarioFilter === opt.key;
+              return (
+                <TouchableOpacity
+                  key={opt.key}
+                  style={[styles.filterChip, active && styles.filterChipActive]}
+                  onPress={() => setScenarioFilter(opt.key)}
+                  activeOpacity={0.75}
+                >
+                  <Text
+                    style={[
+                      styles.filterChipText,
+                      active && styles.filterChipTextActive,
+                    ]}
+                  >
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
 
-      {activeTab === 'trials' && (
-        <>
           {loadingTrials ? (
-            <View style={styles.center}>
-              <ActivityIndicator size="large" color="#2563eb" />
-            </View>
+            <Loading text="Memuat daftar percobaan…" />
           ) : errorTrials ? (
-            <View style={styles.center}>
-              <Text style={styles.errorText}>Gagal memuat data percobaan.</Text>
-              <TouchableOpacity style={styles.retryBtn} onPress={() => refetchTrials()}>
-                <Text style={styles.retryText}>Coba Lagi</Text>
-              </TouchableOpacity>
-            </View>
+            <ErrorState
+              message="Gagal memuat daftar percobaan evaluasi."
+              onRetry={() => refetchTrials()}
+            />
+          ) : (trials ?? []).length === 0 ? (
+            <EmptyState
+              icon="activity"
+              title="Belum ada percobaan tercatat"
+              description="Aktifkan Mode Pengujian lalu lakukan scan di Kiosk untuk merekam trial."
+            />
           ) : (
             <FlatList
               data={trials ?? []}
               keyExtractor={(item) => String(item.id)}
               contentContainerStyle={styles.list}
-              ListEmptyComponent={
-                <Text style={styles.empty}>Belum ada percobaan yang dicatat.</Text>
-              }
-              ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
+              ItemSeparatorComponent={() => <View style={{ height: Space.sm + 2 }} />}
               renderItem={({ item }) => (
                 <TrialRow trial={item} onDelete={() => handleDelete(item)} />
               )}
             />
           )}
-        </>
-      )}
+        </View>
+      ) : null}
 
-      {activeTab === 'summary' && (
-        <>
-          {loadingSummary ? (
-            <View style={styles.center}>
-              <ActivityIndicator size="large" color="#2563eb" />
-            </View>
-          ) : errorSummary || !summary ? (
-            <View style={styles.center}>
-              <Text style={styles.errorText}>Gagal memuat ringkasan.</Text>
-              <TouchableOpacity style={styles.retryBtn} onPress={() => refetchSummary()}>
-                <Text style={styles.retryText}>Coba Lagi</Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <SummaryTable summary={summary} />
-          )}
-        </>
-      )}
+      {activeTab === 'summary' ? (
+        loadingSummary ? (
+          <Loading text="Menghitung metrik evaluasi…" />
+        ) : errorSummary || !summary ? (
+          <ErrorState
+            message="Gagal memuat ringkasan evaluasi."
+            onRetry={() => refetchSummary()}
+          />
+        ) : (
+          <SummaryTable summary={summary} />
+        )
+      ) : null}
     </View>
   );
 }
@@ -227,155 +273,230 @@ function TrialRow({
   onDelete: () => void;
 }) {
   const accepted = trial.status === 'accepted';
+  const scenarioText = trial.scenario ? SCENARIO_LABEL[trial.scenario] : 'Lainnya';
+
   return (
     <View style={styles.trialCard}>
-      <View style={styles.trialLeft}>
-        <Text style={styles.trialId}>#{trial.id}</Text>
-        <Text style={styles.trialTime}>{formatWIBShortDateTime(trial.created_at)}</Text>
-      </View>
-      <View style={styles.trialMid}>
-        <Text style={styles.trialScenario}>{SCENARIO_LABEL[trial.scenario]}</Text>
-        <Text style={styles.trialMeta}>
-          {trial.variant} · {trial.lighting} · {trial.distance_cm}cm
-        </Text>
-        {trial.note ? (
-          <Text style={styles.trialNote} numberOfLines={1}>
-            {trial.note}
-          </Text>
-        ) : null}
-      </View>
-      <View style={styles.trialRight}>
-        <View
-          style={[
-            styles.statusBadge,
-            accepted ? styles.badgeAccepted : styles.badgeRejected,
-          ]}
-        >
-          <Text
-            style={[
-              styles.statusText,
-              accepted ? styles.statusTextAccepted : styles.statusTextRejected,
-            ]}
-          >
-            {accepted ? 'Diterima' : 'Ditolak'}
+      <View style={styles.trialTop}>
+        <View style={styles.trialMetaHead}>
+          <Text style={[styles.trialId, Typography.tabular]}>#{trial.id}</Text>
+          <Text style={styles.trialScenario}>{scenarioText}</Text>
+          <Text style={[styles.trialTime, Typography.tabular]}>
+            {formatWIBShortDateTime(trial.created_at)}
           </Text>
         </View>
-        <TouchableOpacity style={styles.deleteBtn} onPress={onDelete}>
-          <Text style={styles.deleteBtnText}>🗑</Text>
-        </TouchableOpacity>
+
+        <View style={styles.trialActions}>
+          <Badge
+            label={accepted ? 'Diterima' : 'Ditolak'}
+            tone={accepted ? 'success' : 'danger'}
+          />
+          <TouchableOpacity
+            style={styles.deleteBtn}
+            onPress={onDelete}
+            accessibilityLabel={`Hapus percobaan ${trial.id}`}
+          >
+            <Icon name="trash" size={16} color={SemanticPalette.danger} />
+          </TouchableOpacity>
+        </View>
+      </View>
+
+      <View style={styles.trialDetails}>
+        <Text style={[styles.trialMeta, Typography.tabular]}>
+          {trial.variant ?? '-'} · {trial.lighting ?? '-'} ·{' '}
+          {trial.distance_cm ? `${trial.distance_cm}cm` : '-'}
+          {trial.processing_ms != null ? ` · ${trial.processing_ms}ms` : ''}
+          {trial.match_distance != null ? ` · d=${trial.match_distance.toFixed(3)}` : ''}
+        </Text>
+        {trial.reason ? (
+          <Text style={styles.trialReason}>Alasan: {trial.reason}</Text>
+        ) : null}
+        {trial.note ? (
+          <Text style={styles.trialNote} numberOfLines={1}>
+            Catatan: {trial.note}
+          </Text>
+        ) : null}
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f6fa' },
-  header: {
+  container: {
+    flex: 1,
+    backgroundColor: AdminPalette.background,
+  },
+  exportBtn: {
+    minHeight: 40,
+    borderWidth: 1,
+    borderColor: AdminPalette.borderStrong,
+    backgroundColor: AdminPalette.surface,
+    borderRadius: Radius.sm,
+    paddingHorizontal: Space.md,
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 56,
-    paddingBottom: 12,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
+    gap: 6,
   },
-  headerLeft: { gap: 4 },
-  title: { fontSize: 22, fontWeight: '700', color: '#111827' },
-  activeBadge: {
-    backgroundColor: '#fef08a',
-    borderRadius: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+  exportBtnText: {
+    color: AdminPalette.primary,
+    fontWeight: '700',
+    fontSize: 13,
   },
-  activeBadgeText: { fontSize: 10, fontWeight: '800', color: '#713f12' },
-  exportBtn: {
-    borderWidth: 1.5,
-    borderColor: '#2563eb',
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    minWidth: 60,
+  btnDisabled: {
+    opacity: 0.6,
+  },
+  segmentTrack: {
+    flexDirection: 'row',
+    backgroundColor: AdminPalette.surfaceMuted,
+    borderRadius: Radius.sm,
+    padding: 3,
+    gap: 3,
+  },
+  segmentItem: {
+    flex: 1,
+    minHeight: 38,
+    borderRadius: Radius.sm - 2,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  exportBtnText: { color: '#2563eb', fontWeight: '700', fontSize: 13 },
-  btnDisabled: { opacity: 0.6 },
-  // ── Mode switch ──
+  segmentActive: {
+    backgroundColor: AdminPalette.surface,
+    borderWidth: 1,
+    borderColor: AdminPalette.border,
+  },
+  segmentLabel: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: AdminPalette.textSecondary,
+  },
+  segmentLabelActive: {
+    color: AdminPalette.primary,
+  },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
+    backgroundColor: AdminPalette.surface,
+    paddingHorizontal: Space.lg,
+    paddingVertical: Space.md,
     borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
-    gap: 12,
+    borderBottomColor: AdminPalette.border,
+    gap: Space.md,
   },
-  switchInfo: { flex: 1 },
-  switchLabel: { fontSize: 14, fontWeight: '700', color: '#111827' },
-  switchSub: { fontSize: 12, color: '#6b7280', marginTop: 2 },
-  // ── Tabs ──
-  tabBar: {
+  switchRowActive: {
+    backgroundColor: SemanticPalette.warningTint,
+  },
+  switchInfo: {
+    flex: 1,
+  },
+  switchLabel: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: AdminPalette.text,
+  },
+  switchSub: {
+    fontSize: 12,
+    color: AdminPalette.textSecondary,
+    marginTop: 2,
+    lineHeight: 16,
+  },
+  trialsWrap: {
+    flex: 1,
+  },
+  filterStrip: {
     flexDirection: 'row',
-    backgroundColor: '#fff',
+    gap: Space.sm,
+    paddingHorizontal: Space.lg,
+    paddingVertical: Space.md,
+    backgroundColor: AdminPalette.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
+    borderBottomColor: AdminPalette.border,
   },
-  tab: { flex: 1, paddingVertical: 12, alignItems: 'center' },
-  tabActive: { borderBottomWidth: 2, borderBottomColor: '#2563eb' },
-  tabText: { fontSize: 12, color: '#6b7280', fontWeight: '600' },
-  tabTextActive: { color: '#2563eb' },
-  // ── Config ──
-  configNote: { flex: 1 },
-  configNoteText: {
-    fontSize: 13,
-    color: '#78350f',
-    backgroundColor: '#fef3c7',
-    padding: 12,
-    margin: 16,
-    borderRadius: 8,
+  filterChip: {
+    paddingHorizontal: Space.md,
+    minHeight: 34,
+    borderRadius: Radius.pill,
+    backgroundColor: AdminPalette.surfaceMuted,
+    justifyContent: 'center',
   },
-  // ── List ──
-  list: { padding: 16 },
-  empty: { textAlign: 'center', color: '#6b7280', fontSize: 14, marginTop: 32 },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12, padding: 24 },
-  errorText: { color: '#dc2626', fontSize: 15, textAlign: 'center' },
-  retryBtn: {
-    backgroundColor: '#2563eb',
-    borderRadius: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 24,
+  filterChipActive: {
+    backgroundColor: AdminPalette.primary,
   },
-  retryText: { color: '#fff', fontWeight: '600', fontSize: 15 },
-  // ── Trial card ──
+  filterChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: AdminPalette.textSecondary,
+  },
+  filterChipTextActive: {
+    color: '#FFFFFF',
+  },
+  list: {
+    padding: Space.lg,
+    paddingBottom: Space.xxl,
+  },
   trialCard: {
-    flexDirection: 'row',
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    padding: 12,
-    gap: 10,
-    elevation: 1,
-    shadowColor: '#000',
-    shadowOpacity: 0.04,
-    shadowOffset: { width: 0, height: 1 },
-    shadowRadius: 3,
-    alignItems: 'center',
+    backgroundColor: AdminPalette.surface,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: AdminPalette.border,
+    padding: Space.md,
+    gap: Space.sm,
   },
-  trialLeft: { alignItems: 'center', width: 36 },
-  trialId: { fontSize: 12, fontWeight: '700', color: '#374151' },
-  trialTime: { fontSize: 10, color: '#9ca3af', textAlign: 'center' },
-  trialMid: { flex: 1, gap: 2 },
-  trialScenario: { fontSize: 14, fontWeight: '700', color: '#111827' },
-  trialMeta: { fontSize: 12, color: '#6b7280' },
-  trialNote: { fontSize: 11, color: '#9ca3af', fontStyle: 'italic' },
-  trialRight: { alignItems: 'center', gap: 8 },
-  statusBadge: { borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
-  badgeAccepted: { backgroundColor: '#dcfce7' },
-  badgeRejected: { backgroundColor: '#fee2e2' },
-  statusText: { fontSize: 11, fontWeight: '700' },
-  statusTextAccepted: { color: '#16a34a' },
-  statusTextRejected: { color: '#dc2626' },
-  deleteBtn: { padding: 4 },
-  deleteBtnText: { fontSize: 16 },
+  trialTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Space.sm,
+  },
+  trialMetaHead: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Space.sm,
+    flexWrap: 'wrap',
+  },
+  trialId: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: AdminPalette.primary,
+  },
+  trialScenario: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: AdminPalette.text,
+  },
+  trialTime: {
+    fontSize: 12,
+    color: AdminPalette.textSecondary,
+  },
+  trialActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Space.xs,
+  },
+  deleteBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: Radius.sm,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  trialDetails: {
+    gap: 2,
+    borderTopWidth: 1,
+    borderTopColor: AdminPalette.border,
+    paddingTop: Space.xs + 2,
+  },
+  trialMeta: {
+    fontSize: 12,
+    color: AdminPalette.textSecondary,
+  },
+  trialReason: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: SemanticPalette.danger,
+  },
+  trialNote: {
+    fontSize: 12,
+    color: AdminPalette.textMuted,
+  },
 });

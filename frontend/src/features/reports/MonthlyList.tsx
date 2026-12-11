@@ -1,5 +1,15 @@
 import { View, Text, TouchableOpacity, StyleSheet, FlatList } from 'react-native';
+
 import type { MonthlyReportItem } from '@/api/types';
+import { EmptyState } from '@/components/EmptyState';
+import { Icon } from '@/components/Icon';
+import {
+  AdminPalette,
+  Radius,
+  SemanticPalette,
+  Space,
+  Typography,
+} from '@/constants/theme';
 
 interface MonthlyListProps {
   data: MonthlyReportItem[];
@@ -16,9 +26,11 @@ function formatDuration(minutes: number): string {
 export function MonthlyList({ data, onSelectEmployee }: MonthlyListProps) {
   if (data.length === 0) {
     return (
-      <View style={styles.empty}>
-        <Text style={styles.emptyText}>Tidak ada data kehadiran bulan ini.</Text>
-      </View>
+      <EmptyState
+        icon="calendar"
+        title="Tidak ada catatan kehadiran"
+        description="Belum ada transaksi absensi yang tercatat pada bulan ini."
+      />
     );
   }
 
@@ -33,36 +45,39 @@ export function MonthlyList({ data, onSelectEmployee }: MonthlyListProps) {
           style={styles.card}
           onPress={() => onSelectEmployee(item)}
           activeOpacity={0.75}
+          accessibilityRole="button"
         >
           <View style={styles.row}>
-            {/* Avatar */}
             <View style={styles.avatar}>
               <Text style={styles.avatarText}>
                 {item.full_name.charAt(0).toUpperCase()}
               </Text>
             </View>
 
-            {/* Info */}
             <View style={styles.info}>
               <Text style={styles.name} numberOfLines={1}>
                 {item.full_name}
               </Text>
               <View style={styles.stats}>
-                <StatBadge label="Hadir" value={`${item.days_present}h`} color="#16a34a" />
-                <StatBadge
-                  label="Checkout"
-                  value={`${item.days_with_checkout}h`}
-                  color="#2563eb"
+                <StatPill
+                  label="Hadir"
+                  value={`${item.days_present} hr`}
+                  color={SemanticPalette.success}
                 />
-                <StatBadge
-                  label="Total"
+                <StatPill
+                  label="Pulang"
+                  value={`${item.days_with_checkout} hr`}
+                  color={AdminPalette.primary}
+                />
+                <StatPill
+                  label="Durasi"
                   value={formatDuration(item.total_work_minutes)}
-                  color="#7c3aed"
+                  color={AdminPalette.accent}
                 />
               </View>
             </View>
 
-            <Text style={styles.chevron}>›</Text>
+            <Icon name="chevronRight" size={18} color={AdminPalette.textMuted} />
           </View>
         </TouchableOpacity>
       )}
@@ -70,7 +85,7 @@ export function MonthlyList({ data, onSelectEmployee }: MonthlyListProps) {
   );
 }
 
-function StatBadge({
+function StatPill({
   label,
   value,
   color,
@@ -80,48 +95,77 @@ function StatBadge({
   color: string;
 }) {
   return (
-    <View style={[styles.badge, { backgroundColor: color + '18' }]}>
-      <Text style={[styles.badgeValue, { color }]}>{value}</Text>
-      <Text style={styles.badgeLabel}>{label}</Text>
+    <View style={styles.statPill}>
+      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={[styles.statValue, Typography.tabular, { color }]}>
+        {value}
+      </Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  list: { padding: 16 },
-  separator: { height: 10 },
-  empty: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 32 },
-  emptyText: { fontSize: 15, color: '#6b7280', textAlign: 'center' },
-  card: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 14,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowOffset: { width: 0, height: 1 },
-    shadowRadius: 4,
+  list: {
+    padding: Space.lg,
+    paddingBottom: Space.xxl,
   },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  separator: {
+    height: Space.sm + 2,
+  },
+  card: {
+    backgroundColor: AdminPalette.surface,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: AdminPalette.border,
+    padding: Space.md + 2,
+  },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Space.md,
+  },
   avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#dbeafe',
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    backgroundColor: AdminPalette.primaryMuted,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  avatarText: { fontSize: 18, fontWeight: '700', color: '#1d4ed8' },
-  info: { flex: 1, gap: 6 },
-  name: { fontSize: 15, fontWeight: '600', color: '#111827' },
-  stats: { flexDirection: 'row', gap: 6 },
-  badge: {
-    borderRadius: 6,
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    alignItems: 'center',
+  avatarText: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: AdminPalette.primary,
   },
-  badgeValue: { fontSize: 12, fontWeight: '700' },
-  badgeLabel: { fontSize: 10, color: '#6b7280' },
-  chevron: { fontSize: 22, color: '#9ca3af' },
+  info: {
+    flex: 1,
+    gap: 6,
+  },
+  name: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: AdminPalette.text,
+  },
+  stats: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: Space.xs + 2,
+  },
+  statPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: AdminPalette.surfaceMuted,
+    borderRadius: Radius.sm,
+    paddingHorizontal: Space.sm,
+    paddingVertical: 3,
+  },
+  statLabel: {
+    fontSize: 11,
+    color: AdminPalette.textSecondary,
+  },
+  statValue: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
 });

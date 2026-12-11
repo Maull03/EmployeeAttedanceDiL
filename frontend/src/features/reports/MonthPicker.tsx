@@ -1,9 +1,11 @@
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 
+import { Icon } from '@/components/Icon';
+import { AdminPalette, Radius, Space } from '@/constants/theme';
 import { currentMonthWIB } from '@/lib/time';
 
 interface MonthPickerProps {
-  value: string; // YYYY-MM
+  value: string;
   onChange: (month: string) => void;
 }
 
@@ -39,8 +41,10 @@ export function MonthPicker({ value, onChange }: MonthPickerProps) {
         style={styles.arrow}
         onPress={() => onChange(addMonth(value, -1))}
         activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel="Bulan sebelumnya"
       >
-        <Text style={styles.arrowText}>‹</Text>
+        <Icon name="chevronLeft" size={18} color={AdminPalette.primary} />
       </TouchableOpacity>
 
       <Text style={styles.label}>{formatMonthLabel(value)}</Text>
@@ -50,10 +54,14 @@ export function MonthPicker({ value, onChange }: MonthPickerProps) {
         onPress={() => !isCurrentMonth && onChange(addMonth(value, 1))}
         disabled={isCurrentMonth}
         activeOpacity={0.7}
+        accessibilityRole="button"
+        accessibilityLabel="Bulan berikutnya"
       >
-        <Text style={[styles.arrowText, isCurrentMonth && styles.arrowTextDisabled]}>
-          ›
-        </Text>
+        <Icon
+          name="chevronRight"
+          size={18}
+          color={isCurrentMonth ? AdminPalette.textMuted : AdminPalette.primary}
+        />
       </TouchableOpacity>
     </View>
   );
@@ -63,21 +71,30 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 20,
-    paddingVertical: 12,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
+    justifyContent: 'space-between',
+    backgroundColor: AdminPalette.surface,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: AdminPalette.border,
+    padding: Space.xs,
+    marginHorizontal: Space.lg,
+    marginTop: Space.md,
   },
   arrow: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 8,
-    backgroundColor: '#eff6ff',
+    width: 44,
+    height: 44,
+    borderRadius: Radius.sm,
+    backgroundColor: AdminPalette.primaryMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  arrowDisabled: { backgroundColor: '#f3f4f6' },
-  arrowText: { fontSize: 22, color: '#2563eb', fontWeight: '700', lineHeight: 26 },
-  arrowTextDisabled: { color: '#d1d5db' },
-  label: { fontSize: 17, fontWeight: '700', color: '#111827', minWidth: 160, textAlign: 'center' },
+  arrowDisabled: {
+    backgroundColor: AdminPalette.surfaceMuted,
+  },
+  label: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: AdminPalette.text,
+    textAlign: 'center',
+  },
 });

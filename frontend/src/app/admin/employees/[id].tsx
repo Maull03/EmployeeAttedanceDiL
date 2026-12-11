@@ -1,16 +1,21 @@
-import {
-  View,
-  Text,
-  TouchableOpacity,
-  StyleSheet,
-  Alert,
-  ActivityIndicator,
-  ScrollView,
-} from 'react-native';
+import { View, Text, StyleSheet, Alert, ScrollView } from 'react-native';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { getEmployee, updateEmployee, deactivateEmployee } from '@/api/employees';
+import { Badge } from '@/components/Badge';
+import { Button } from '@/components/Button';
+import { Card } from '@/components/Card';
+import { ErrorState } from '@/components/ErrorState';
+import { Icon } from '@/components/Icon';
+import { Loading } from '@/components/Loading';
+import {
+  AdminPalette,
+  Radius,
+  SemanticPalette,
+  Space,
+  Typography,
+} from '@/constants/theme';
 import { EmployeeForm, type EmployeeFormValues } from '@/features/employees/EmployeeForm';
 import { getErrorMessage } from '@/lib/errors';
 
@@ -19,7 +24,7 @@ export default function EmployeeDetailScreen() {
   const employeeId = Number(id);
   const queryClient = useQueryClient();
 
-  const { data: employee, isLoading, isError } = useQuery({
+  const { data: employee, isLoading, isError, refetch } = useQuery({
     queryKey: ['employee', employeeId],
     queryFn: () => getEmployee(employeeId),
     enabled: !isNaN(employeeId),
@@ -81,87 +86,94 @@ export default function EmployeeDetailScreen() {
   };
 
   if (isLoading) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#2563eb" />
-      </View>
-    );
+    return <Loading text="Memuat detail karyawan…" />;
   }
 
   if (isError || !employee) {
     return (
-      <View style={styles.center}>
-        <Text style={styles.errorText}>Gagal memuat data karyawan.</Text>
-      </View>
+      <ErrorState
+        message="Gagal memuat detail karyawan."
+        onRetry={() => refetch()}
+      />
     );
   }
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Status badge */}
-      {!employee.is_active && (
+      {!employee.is_active ? (
         <View style={styles.inactiveBanner}>
-          <Text style={styles.inactiveBannerText}>⚠ Karyawan Nonaktif</Text>
+          <Icon name="alert" size={16} color={SemanticPalette.danger} />
+          <Text style={styles.inactiveBannerText}>
+            Karyawan sedang berstatus nonaktif
+          </Text>
         </View>
-      )}
+      ) : null}
 
-      {/* Form edit */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Informasi Karyawan</Text>
+      {/* Biometric identity overview card */}
+      <Card style={styles.bioCard}>
+        <View style={styles.bioHeader}>
+          <View style={styles.bioAvatar}>
+            <Text style={styles.bioAvatarText}>
+              {employee.full_name.charAt(0).toUpperCase()}
+            </Text>
+          </View>
+          <View style={styles.bioInfo}>
+            <Text style={Typography.titleMedium} numberOfLines={1}>
+              {employee.full_name}
+            </Text>
+            <Text style={styles.bioCode}>
+              {employee.employee_code}
+              {employee.position ? ` · ${employee.position}` : ''}
+            </Text>
+          </View>
+          <Badge
+            label={employee.face_registered ? `${employee.face_samples} Pose` : 'Belum Daftar'}
+            tone={employee.face_registered ? 'success' : 'warning'}
+          />
+        </View>
+
+        <Button
+          title={employee.face_registered ? 'Perbarui Data Wajah (5 Pose)' : 'Registrasi Wajah (5 Pose)'}
+          icon="camera"
+          variant="accent"
+          onPress={() =>
+            router.push(
+              `/admin/employees/${employeeId}/register-face` as `/admin/employees/${string}/register-face`,
+            )
+          }
+          style={styles.faceButton}
+        />
+      </Card>
+
+      {/* Editable profile details */}
+      <Card style={styles.formCard}>
+        <Text style={styles.sectionTitle}>Informasi Profil</Text>
         <EmployeeForm
           defaultValues={employee}
           onSubmit={(data) => updateMutation.mutate(data)}
           loading={updateMutation.isPending}
           isEdit
         />
-      </View>
+      </Card>
 
-      {/* Action buttons */}
+      {/* Account lifecycle */}
       <View style={styles.actions}>
-        <TouchableOpacity
-          style={styles.faceButton}
-          onPress={() =>
-            router.push(
-              `/admin/employees/${employeeId}/register-face` as `/admin/employees/${string}/register-face`,
-            )
-          }
-          activeOpacity={0.8}
-        >
-          <Text style={styles.faceButtonText}>📷 Registrasi Wajah</Text>
-        </TouchableOpacity>
-
         {employee.is_active ? (
-          <TouchableOpacity
-            style={[
-              styles.deactivateButton,
-              deactivateMutation.isPending && styles.buttonDisabled,
-            ]}
+          <Button
+            title="Nonaktifkan Karyawan"
+            variant="secondary"
             onPress={handleDeactivate}
-            disabled={deactivateMutation.isPending}
-            activeOpacity={0.8}
-          >
-            {deactivateMutation.isPending ? (
-              <ActivityIndicator color="#dc2626" />
-            ) : (
-              <Text style={styles.deactivateButtonText}>Nonaktifkan</Text>
-            )}
-          </TouchableOpacity>
+            loading={deactivateMutation.isPending}
+            style={styles.deactivateBorder}
+          />
         ) : (
-          <TouchableOpacity
-            style={[
-              styles.reactivateButton,
-              reactivateMutation.isPending && styles.buttonDisabled,
-            ]}
+          <Button
+            title="Aktifkan Kembali"
+            icon="check"
+            variant="accent"
             onPress={() => reactivateMutation.mutate()}
-            disabled={reactivateMutation.isPending}
-            activeOpacity={0.8}
-          >
-            {reactivateMutation.isPending ? (
-              <ActivityIndicator color="#16a34a" />
-            ) : (
-              <Text style={styles.reactivateButtonText}>✔ Aktifkan Kembali</Text>
-            )}
-          </TouchableOpacity>
+            loading={reactivateMutation.isPending}
+          />
         )}
       </View>
     </ScrollView>
@@ -169,84 +181,75 @@ export default function EmployeeDetailScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f6fa' },
-  content: { paddingBottom: 40 },
-  center: {
+  container: {
     flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 24,
+    backgroundColor: AdminPalette.background,
   },
-  errorText: { fontSize: 15, color: '#dc2626', textAlign: 'center' },
+  content: {
+    padding: Space.lg,
+    paddingBottom: Space.xxl,
+    gap: Space.md,
+  },
   inactiveBanner: {
-    backgroundColor: '#fef2f2',
-    borderColor: '#fca5a5',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Space.sm,
+    backgroundColor: SemanticPalette.dangerTint,
+    borderColor: SemanticPalette.dangerBorder,
     borderWidth: 1,
-    margin: 16,
-    borderRadius: 8,
-    padding: 12,
+    borderRadius: Radius.md,
+    padding: Space.md,
   },
   inactiveBannerText: {
-    color: '#dc2626',
+    color: SemanticPalette.danger,
     fontWeight: '600',
-    textAlign: 'center',
+    fontSize: 13,
   },
-  section: {
-    backgroundColor: '#fff',
-    marginHorizontal: 16,
-    marginTop: 16,
-    borderRadius: 12,
+  bioCard: {
+    gap: Space.md,
+  },
+  bioHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Space.md,
+  },
+  bioAvatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: AdminPalette.primaryMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bioAvatarText: {
+    fontSize: 19,
+    fontWeight: '700',
+    color: AdminPalette.primary,
+  },
+  bioInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  bioCode: {
+    fontSize: 13,
+    color: AdminPalette.textSecondary,
+  },
+  faceButton: {
+    marginTop: Space.xs,
+  },
+  formCard: {
+    padding: 0,
     overflow: 'hidden',
   },
   sectionTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: '#374151',
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 4,
+    ...Typography.sectionLabel,
+    paddingHorizontal: Space.lg,
+    paddingTop: Space.lg,
   },
   actions: {
-    padding: 16,
-    gap: 12,
-    marginTop: 8,
+    marginTop: Space.xs,
   },
-  faceButton: {
-    backgroundColor: '#2563eb',
-    borderRadius: 10,
-    paddingVertical: 14,
-    alignItems: 'center',
+  deactivateBorder: {
+    borderColor: SemanticPalette.dangerBorder,
   },
-  faceButtonText: {
-    color: '#fff',
-    fontWeight: '700',
-    fontSize: 15,
-  },
-  deactivateButton: {
-    backgroundColor: '#fff',
-    borderWidth: 1.5,
-    borderColor: '#dc2626',
-    borderRadius: 10,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  deactivateButtonText: {
-    color: '#dc2626',
-    fontWeight: '700',
-    fontSize: 15,
-  },
-  reactivateButton: {
-    backgroundColor: '#fff',
-    borderWidth: 1.5,
-    borderColor: '#16a34a',
-    borderRadius: 10,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  reactivateButtonText: {
-    color: '#16a34a',
-    fontWeight: '700',
-    fontSize: 15,
-  },
-  buttonDisabled: { opacity: 0.5 },
 });

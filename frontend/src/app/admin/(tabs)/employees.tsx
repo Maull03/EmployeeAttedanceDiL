@@ -5,15 +5,21 @@ import {
   FlatList,
   TouchableOpacity,
   StyleSheet,
-  ActivityIndicator,
+  StatusBar,
 } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useState } from 'react';
 
 import { getEmployees } from '@/api/employees';
-import { EmployeeCard } from '@/features/employees/EmployeeCard';
 import type { Employee } from '@/api/types';
+import { EmptyState } from '@/components/EmptyState';
+import { ErrorState } from '@/components/ErrorState';
+import { Icon } from '@/components/Icon';
+import { Loading } from '@/components/Loading';
+import { ScreenHeader } from '@/components/ScreenHeader';
+import { AdminPalette, Radius, Space, Typography } from '@/constants/theme';
+import { EmployeeCard } from '@/features/employees/EmployeeCard';
 
 type StatusFilter = 'active' | 'inactive' | 'all';
 
@@ -33,77 +39,91 @@ export default function EmployeesScreen() {
 
   return (
     <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.title}>Karyawan</Text>
-        <TouchableOpacity
-          style={styles.addButton}
-          onPress={() => router.push('/admin/employees/new')}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.addButtonText}>＋</Text>
-        </TouchableOpacity>
-      </View>
+      <StatusBar barStyle="dark-content" />
 
-      {/* Search */}
-      <View style={styles.searchContainer}>
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Cari nama atau kode karyawan…"
-          value={search}
-          onChangeText={setSearch}
-          clearButtonMode="while-editing"
-          returnKeyType="search"
-        />
-        <View style={styles.filterRow}>
-          {(
-            [
-              { key: 'active', label: 'Aktif' },
-              { key: 'inactive', label: 'Nonaktif' },
-              { key: 'all', label: 'Semua' },
-            ] as const
-          ).map((opt) => (
-            <TouchableOpacity
-              key={opt.key}
-              style={[
-                styles.filterChip,
-                statusFilter === opt.key && styles.filterChipActive,
-              ]}
-              onPress={() => setStatusFilter(opt.key)}
-              activeOpacity={0.75}
-            >
-              <Text
-                style={[
-                  styles.filterText,
-                  statusFilter === opt.key && styles.filterTextActive,
-                ]}
-              >
-                {opt.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
-        </View>
-      </View>
-
-      {/* States */}
-      {isLoading ? (
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color="#2563eb" />
-          <Text style={styles.stateText}>Memuat data karyawan…</Text>
-        </View>
-      ) : isError ? (
-        <View style={styles.center}>
-          <Text style={styles.errorText}>Gagal memuat data.</Text>
-          <TouchableOpacity style={styles.retryButton} onPress={() => refetch()}>
-            <Text style={styles.retryText}>Coba lagi</Text>
+      <ScreenHeader
+        title="Direktori Karyawan"
+        subtitle={`${employees.length} karyawan ditampilkan`}
+        right={
+          <TouchableOpacity
+            style={styles.addButton}
+            onPress={() => router.push('/admin/employees/new')}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Tambah karyawan baru"
+          >
+            <Icon name="plus" size={18} color="#FFFFFF" />
           </TouchableOpacity>
-        </View>
+        }
+        bottom={
+          <View style={styles.controls}>
+            <View style={styles.searchWrap}>
+              <Icon name="search" size={16} color={AdminPalette.textMuted} />
+              <TextInput
+                style={styles.searchInput}
+                placeholder="Cari nama atau kode karyawan…"
+                placeholderTextColor={AdminPalette.textMuted}
+                value={search}
+                onChangeText={setSearch}
+                clearButtonMode="while-editing"
+                returnKeyType="search"
+              />
+            </View>
+
+            <View style={styles.filterRow}>
+              {(
+                [
+                  { key: 'active', label: 'Aktif' },
+                  { key: 'inactive', label: 'Nonaktif' },
+                  { key: 'all', label: 'Semua' },
+                ] as const
+              ).map((opt) => {
+                const isSelected = statusFilter === opt.key;
+                return (
+                  <TouchableOpacity
+                    key={opt.key}
+                    style={[
+                      styles.filterChip,
+                      isSelected && styles.filterChipActive,
+                    ]}
+                    onPress={() => setStatusFilter(opt.key)}
+                    activeOpacity={0.75}
+                  >
+                    <Text
+                      style={[
+                        styles.filterText,
+                        isSelected && styles.filterTextActive,
+                      ]}
+                    >
+                      {opt.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        }
+      />
+
+      {isLoading ? (
+        <Loading text="Memuat direktori karyawan…" />
+      ) : isError ? (
+        <ErrorState
+          message="Gagal memuat daftar karyawan."
+          onRetry={() => refetch()}
+        />
       ) : employees.length === 0 ? (
-        <View style={styles.center}>
-          <Text style={styles.stateText}>
-            {search ? 'Tidak ada karyawan yang cocok.' : 'Belum ada karyawan.'}
-          </Text>
-        </View>
+        <EmptyState
+          icon="users"
+          title={search ? 'Tidak ada hasil pencarian' : 'Belum ada karyawan'}
+          description={
+            search
+              ? `Tidak ditemukan karyawan untuk kata kunci "${search}".`
+              : 'Tambahkan karyawan baru untuk mendaftarkan data wajah absensi.'
+          }
+          actionLabel={!search ? 'Tambah Karyawan' : undefined}
+          onAction={!search ? () => router.push('/admin/employees/new') : undefined}
+        />
       ) : (
         <FlatList
           data={employees}
@@ -127,84 +147,71 @@ export default function EmployeesScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f6fa' },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 56,
-    paddingBottom: 12,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
+  container: {
+    flex: 1,
+    backgroundColor: AdminPalette.background,
   },
-  title: { fontSize: 22, fontWeight: '700', color: '#111827' },
   addButton: {
-    backgroundColor: '#2563eb',
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    backgroundColor: AdminPalette.primary,
+    width: 44,
+    height: 44,
+    borderRadius: Radius.md,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  addButtonText: { color: '#fff', fontSize: 22, lineHeight: 26 },
-  searchContainer: {
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
+  controls: {
+    gap: Space.sm + 2,
+  },
+  searchWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Space.sm,
+    backgroundColor: AdminPalette.background,
+    borderWidth: 1,
+    borderColor: AdminPalette.border,
+    borderRadius: Radius.md,
+    paddingHorizontal: Space.md,
+    minHeight: 44,
   },
   searchInput: {
-    backgroundColor: '#f3f4f6',
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    flex: 1,
     fontSize: 15,
-    color: '#111827',
+    color: AdminPalette.text,
+    paddingVertical: Space.sm,
   },
   filterRow: {
     flexDirection: 'row',
-    gap: 8,
-    marginTop: 10,
+    backgroundColor: AdminPalette.surfaceMuted,
+    borderRadius: Radius.sm,
+    padding: 3,
+    gap: 3,
   },
   filterChip: {
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: 16,
-    backgroundColor: '#f3f4f6',
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-  },
-  filterChipActive: {
-    backgroundColor: '#eff6ff',
-    borderColor: '#2563eb',
-  },
-  filterText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: '#6b7280',
-  },
-  filterTextActive: {
-    color: '#2563eb',
-  },
-  list: { padding: 16 },
-  separator: { height: 10 },
-  center: {
     flex: 1,
+    minHeight: 36,
+    borderRadius: Radius.sm - 2,
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 24,
-    gap: 12,
   },
-  stateText: { fontSize: 15, color: '#6b7280', textAlign: 'center' },
-  errorText: { fontSize: 15, color: '#dc2626', textAlign: 'center' },
-  retryButton: {
-    backgroundColor: '#2563eb',
-    borderRadius: 8,
-    paddingVertical: 10,
-    paddingHorizontal: 24,
+  filterChipActive: {
+    backgroundColor: AdminPalette.surface,
+    borderWidth: 1,
+    borderColor: AdminPalette.border,
   },
-  retryText: { color: '#fff', fontWeight: '600', fontSize: 15 },
+  filterText: {
+    ...Typography.caption,
+    fontSize: 13,
+    fontWeight: '600',
+    color: AdminPalette.textSecondary,
+  },
+  filterTextActive: {
+    color: AdminPalette.primary,
+  },
+  list: {
+    padding: Space.lg,
+    paddingBottom: Space.xxl,
+  },
+  separator: {
+    height: Space.sm + 2,
+  },
 });

@@ -1,14 +1,16 @@
 import React from 'react';
 import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 
+import { AdminPalette, Space } from '@/constants/theme';
+
 interface LoadingProps {
   text?: string;
 }
 
-export function Loading({ text }: LoadingProps) {
+export function Loading({ text = 'Memuat data…' }: LoadingProps) {
   return (
     <View style={styles.container}>
-      <ActivityIndicator size="large" color="#2563EB" />
+      <ActivityIndicator size="large" color={AdminPalette.primary} />
       {text ? <Text style={styles.text}>{text}</Text> : null}
     </View>
   );
@@ -19,12 +21,13 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 24,
+    padding: Space.xl,
   },
   text: {
-    marginTop: 12,
+    marginTop: Space.md,
     fontSize: 14,
-    color: '#6B7280',
+    fontWeight: '500',
+    color: AdminPalette.textSecondary,
     textAlign: 'center',
   },
 });

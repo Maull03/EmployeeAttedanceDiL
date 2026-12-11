@@ -1,5 +1,9 @@
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+
 import type { Employee } from '@/api/types';
+import { Badge } from '@/components/Badge';
+import { Icon } from '@/components/Icon';
+import { AdminPalette, Radius, Space } from '@/constants/theme';
 
 interface EmployeeCardProps {
   employee: Employee;
@@ -11,18 +15,19 @@ export function EmployeeCard({ employee, onPress }: EmployeeCardProps) {
 
   return (
     <TouchableOpacity
-      style={styles.card}
+      style={[styles.card, !employee.is_active && styles.cardInactive]}
       onPress={onPress}
       activeOpacity={0.75}
+      accessibilityRole="button"
     >
-      {/* Avatar placeholder */}
-      <View style={styles.avatar}>
-        <Text style={styles.avatarText}>
+      <View style={[styles.avatar, !employee.is_active && styles.avatarInactive]}>
+        <Text
+          style={[styles.avatarText, !employee.is_active && styles.avatarTextInactive]}
+        >
           {employee.full_name.charAt(0).toUpperCase()}
         </Text>
       </View>
 
-      {/* Info */}
       <View style={styles.info}>
         <Text style={styles.name} numberOfLines={1}>
           {employee.full_name}
@@ -32,37 +37,20 @@ export function EmployeeCard({ employee, onPress }: EmployeeCardProps) {
           {employee.position ? ` · ${employee.position}` : ''}
         </Text>
 
-        {/* Face & status badges */}
         <View style={styles.badgeRow}>
-          <View
-            style={[
-              styles.badge,
-              hasFace ? styles.badgeSuccess : styles.badgeMissing,
-            ]}
-          >
-            <Text
-              style={[
-                styles.badgeText,
-                hasFace ? styles.badgeTextSuccess : styles.badgeTextMissing,
-              ]}
-            >
-              {hasFace
-                ? `✔ Wajah terdaftar (${employee.face_samples} sampel)`
-                : '✗ Belum ada wajah'}
-            </Text>
-          </View>
-          {!employee.is_active && (
-            <View style={[styles.badge, styles.badgeInactive]}>
-              <Text style={[styles.badgeText, styles.badgeTextInactive]}>
-                Nonaktif
-              </Text>
-            </View>
-          )}
+          <Badge
+            label={
+              hasFace
+                ? `Wajah terdaftar (${employee.face_samples})`
+                : 'Belum ada wajah'
+            }
+            tone={hasFace ? 'success' : 'warning'}
+          />
+          {!employee.is_active ? <Badge label="Nonaktif" tone="danger" /> : null}
         </View>
       </View>
 
-      {/* Chevron */}
-      <Text style={styles.chevron}>›</Text>
+      <Icon name="chevronRight" size={18} color={AdminPalette.textMuted} />
     </TouchableOpacity>
   );
 }
@@ -71,50 +59,52 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 14,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowOffset: { width: 0, height: 1 },
-    shadowRadius: 4,
-    elevation: 2,
-    gap: 12,
+    backgroundColor: AdminPalette.surface,
+    borderRadius: Radius.md,
+    borderWidth: 1,
+    borderColor: AdminPalette.border,
+    padding: Space.md + 2,
+    gap: Space.md,
+  },
+  cardInactive: {
+    backgroundColor: '#FAFAFB',
   },
   avatar: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#dbeafe',
+    backgroundColor: AdminPalette.primaryMuted,
     justifyContent: 'center',
     alignItems: 'center',
   },
-  avatarText: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#1d4ed8',
+  avatarInactive: {
+    backgroundColor: AdminPalette.surfaceMuted,
   },
-  info: { flex: 1, gap: 4 },
-  name: { fontSize: 15, fontWeight: '600', color: '#111827' },
-  meta: { fontSize: 13, color: '#6b7280' },
+  avatarText: {
+    fontSize: 17,
+    fontWeight: '700',
+    color: AdminPalette.primary,
+  },
+  avatarTextInactive: {
+    color: AdminPalette.textSecondary,
+  },
+  info: {
+    flex: 1,
+    gap: 4,
+  },
+  name: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: AdminPalette.text,
+  },
+  meta: {
+    fontSize: 13,
+    color: AdminPalette.textSecondary,
+  },
   badgeRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 6,
     marginTop: 2,
   },
-  badge: {
-    alignSelf: 'flex-start',
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  badgeSuccess: { backgroundColor: '#dcfce7' },
-  badgeMissing: { backgroundColor: '#fef9c3' },
-  badgeInactive: { backgroundColor: '#fee2e2' },
-  badgeText: { fontSize: 11, fontWeight: '600' },
-  badgeTextSuccess: { color: '#16a34a' },
-  badgeTextMissing: { color: '#854d0e' },
-  badgeTextInactive: { color: '#dc2626' },
-  chevron: { fontSize: 22, color: '#9ca3af', lineHeight: 24 },
 });
