@@ -1,9 +1,12 @@
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 
 import type { Employee } from '@/api/types';
-import { Badge } from '@/components/Badge';
 import { Icon } from '@/components/Icon';
-import { AdminPalette, Radius, Space } from '@/constants/theme';
+import {
+  AdminPalette,
+  SemanticPalette,
+  Space,
+} from '@/constants/theme';
 
 interface EmployeeCardProps {
   employee: Employee;
@@ -15,9 +18,9 @@ export function EmployeeCard({ employee, onPress }: EmployeeCardProps) {
 
   return (
     <TouchableOpacity
-      style={[styles.card, !employee.is_active && styles.cardInactive]}
+      style={styles.row}
       onPress={onPress}
-      activeOpacity={0.75}
+      activeOpacity={0.7}
       accessibilityRole="button"
     >
       <View style={[styles.avatar, !employee.is_active && styles.avatarInactive]}>
@@ -36,43 +39,49 @@ export function EmployeeCard({ employee, onPress }: EmployeeCardProps) {
           {employee.employee_code}
           {employee.position ? ` · ${employee.position}` : ''}
         </Text>
-
-        <View style={styles.badgeRow}>
-          <Badge
-            label={
-              hasFace
-                ? `Wajah terdaftar (${employee.face_samples})`
-                : 'Belum ada wajah'
-            }
-            tone={hasFace ? 'success' : 'warning'}
-          />
-          {!employee.is_active ? <Badge label="Nonaktif" tone="danger" /> : null}
-        </View>
       </View>
 
-      <Icon name="chevronRight" size={18} color={AdminPalette.textMuted} />
+      <View style={styles.trailing}>
+        <View style={styles.statusGroup}>
+          <Text
+            style={[
+              styles.faceStatus,
+              {
+                color: !employee.is_active
+                  ? SemanticPalette.dangerText
+                  : hasFace
+                    ? SemanticPalette.successText
+                    : SemanticPalette.warningText,
+              },
+            ]}
+          >
+            {!employee.is_active
+              ? 'Nonaktif'
+              : hasFace
+                ? `${employee.face_samples} Pose`
+                : 'Belum Daftar'}
+          </Text>
+        </View>
+        <Icon name="chevronRight" size={16} color={AdminPalette.textMuted} />
+      </View>
     </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
+  row: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: AdminPalette.surface,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: AdminPalette.border,
-    padding: Space.md + 2,
+    minHeight: 62,
+    paddingHorizontal: Space.lg,
+    paddingVertical: Space.md,
     gap: Space.md,
-  },
-  cardInactive: {
-    backgroundColor: '#FAFAFB',
+    backgroundColor: AdminPalette.surface,
   },
   avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: AdminPalette.primaryMuted,
     justifyContent: 'center',
     alignItems: 'center',
@@ -81,8 +90,8 @@ const styles = StyleSheet.create({
     backgroundColor: AdminPalette.surfaceMuted,
   },
   avatarText: {
-    fontSize: 17,
-    fontWeight: '700',
+    fontSize: 16,
+    fontWeight: '600',
     color: AdminPalette.primary,
   },
   avatarTextInactive: {
@@ -90,7 +99,7 @@ const styles = StyleSheet.create({
   },
   info: {
     flex: 1,
-    gap: 4,
+    gap: 2,
   },
   name: {
     fontSize: 15,
@@ -101,10 +110,17 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: AdminPalette.textSecondary,
   },
-  badgeRow: {
+  trailing: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginTop: 2,
+    alignItems: 'center',
+    gap: Space.sm,
+  },
+  statusGroup: {
+    alignItems: 'flex-end',
+  },
+  faceStatus: {
+    fontSize: 13,
+    fontWeight: '500',
+    fontVariant: ['tabular-nums'],
   },
 });

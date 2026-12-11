@@ -1,10 +1,17 @@
-import { useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, StatusBar } from 'react-native';
+import { useEffect, useState } from 'react';
+import {
+  Animated,
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  StatusBar,
+} from 'react-native';
 
 import type { VerifyResponse } from '@/api/types';
 import { Icon } from '@/components/Icon';
 import { REASON_MESSAGES } from '@/constants/messages';
-import { KioskPalette, Radius, Space } from '@/constants/theme';
+import { Hairline, KioskPalette, Radius, Space } from '@/constants/theme';
 import { formatWIB } from '@/lib/time';
 
 interface ResultViewProps {
@@ -15,60 +22,85 @@ interface ResultViewProps {
 
 export function ResultView({ result, onRepeat, onDone }: ResultViewProps) {
   const accepted = result.status === 'accepted';
+  const [fade] = useState(() => new Animated.Value(0));
+  const [scale] = useState(() => new Animated.Value(0.95));
 
   useEffect(() => {
+    Animated.parallel([
+      Animated.timing(fade, {
+        toValue: 1,
+        duration: 200,
+        useNativeDriver: true,
+      }),
+      Animated.timing(scale, {
+        toValue: 1,
+        duration: 220,
+        useNativeDriver: true,
+      }),
+    ]).start();
+
     const timer = setTimeout(onDone, 4000);
     return () => clearTimeout(timer);
-  }, [onDone]);
+  }, [fade, scale, onDone]);
 
   const reason = result.reason;
   const message = reason
     ? (REASON_MESSAGES[reason] ?? result.message)
     : result.message;
 
-  const accentColor = accepted ? KioskPalette.success : KioskPalette.danger;
-  const tintBg = accepted ? KioskPalette.successTint : KioskPalette.dangerTint;
+  const statusColor = accepted ? KioskPalette.success : KioskPalette.danger;
+  const statusTint = accepted ? KioskPalette.successTint : KioskPalette.dangerTint;
 
   return (
     <View style={styles.container}>
       <StatusBar barStyle="light-content" />
 
-      <View style={[styles.card, { borderColor: accentColor }]}>
-        <View style={[styles.iconCircle, { backgroundColor: tintBg, borderColor: accentColor }]}>
-          <Icon
-            name={accepted ? 'check' : 'x'}
-            size={30}
-            color={accepted ? '#5CD6A8' : '#F08C8C'}
-          />
+      <Animated.View
+        style={[
+          styles.card,
+          { opacity: fade, transform: [{ scale }] },
+        ]}
+      >
+        <View style={[styles.iconCircle, { backgroundColor: statusTint }]}>
+          <Icon name={accepted ? 'check' : 'x'} size={28} color={statusColor} />
         </View>
 
-        <View style={[styles.statusBadge, { backgroundColor: tintBg }]}>
-          <Text style={[styles.statusBadgeText, { color: accepted ? '#5CD6A8' : '#F08C8C' }]}>
-            {accepted ? 'TERVERIFIKASI' : 'DITOLAK'}
-          </Text>
-        </View>
+        <Text style={[styles.statusCaption, { color: statusColor }]}>
+          {accepted ? 'Terverifikasi' : 'Verifikasi Ditolak'}
+        </Text>
 
         <Text style={styles.statusText}>
           {accepted ? 'Absensi Berhasil' : 'Absensi Ditolak'}
         </Text>
 
         {accepted && result.employee ? (
-          <View style={styles.detailCard}>
-            <Text style={styles.name}>{result.employee.full_name}</Text>
-            <Text style={styles.code}>{result.employee.employee_code}</Text>
-            <View style={styles.metaRow}>
-              <Text style={styles.metaLabel}>Jenis</Text>
-              <Text style={styles.metaValue}>
+          <View style={styles.detailGroup}>
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Nama</Text>
+              <Text style={styles.detailValue}>{result.employee.full_name}</Text>
+            </View>
+            <View style={styles.detailDivider} />
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Kode</Text>
+              <Text style={styles.detailValue}>{result.employee.employee_code}</Text>
+            </View>
+            <View style={styles.detailDivider} />
+            <View style={styles.detailRow}>
+              <Text style={styles.detailLabel}>Jenis</Text>
+              <Text style={styles.detailValue}>
                 {result.attendance?.type === 'check_in' ? 'Absen Masuk' : 'Absen Pulang'}
               </Text>
             </View>
             {result.attendance?.at ? (
-              <View style={styles.metaRow}>
-                <Text style={styles.metaLabel}>Waktu (WIB)</Text>
-                <Text style={[styles.metaValue, styles.tabular]}>
-                  {formatWIB(result.attendance.at)}
-                </Text>
-              </View>
+              <>
+                <View style={styles.detailDivider} />
+                <View style={styles.detailRow}>
+                  <Text style={styles.detailLabel}>Waktu (WIB)</Text>
+                  <Text style={[styles.detailValue, styles.tabular]}>
+                    {formatWIB(result.attendance.at)}
+                  </Text>
+                </View>
+              </>
             ) : null}
           </View>
         ) : null}
@@ -97,7 +129,7 @@ export function ResultView({ result, onRepeat, onDone }: ResultViewProps) {
         </View>
 
         <Text style={styles.autoClose}>Kembali otomatis dalam 4 detik</Text>
-      </View>
+      </Animated.View>
     </View>
   );
 }
@@ -113,72 +145,52 @@ const styles = StyleSheet.create({
   card: {
     width: '100%',
     backgroundColor: KioskPalette.surface,
-    borderRadius: Radius.lg,
-    borderWidth: 1.5,
+    borderRadius: Radius.xl,
     padding: Space.xl,
     alignItems: 'center',
   },
   iconCircle: {
-    width: 64,
-    height: 64,
-    borderRadius: 32,
-    borderWidth: 1.5,
+    width: 60,
+    height: 60,
+    borderRadius: 30,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: Space.md,
   },
-  statusBadge: {
-    paddingHorizontal: Space.md,
-    paddingVertical: 4,
-    borderRadius: Radius.pill,
-    marginBottom: Space.sm,
-  },
-  statusBadgeText: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.8,
+  statusCaption: {
+    fontSize: 13,
+    fontWeight: '600',
+    marginBottom: 4,
   },
   statusText: {
     fontSize: 24,
     fontWeight: '700',
     color: KioskPalette.text,
     textAlign: 'center',
+    letterSpacing: -0.3,
     marginBottom: Space.lg,
   },
-  detailCard: {
+  detailGroup: {
     width: '100%',
     backgroundColor: KioskPalette.background,
     borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: KioskPalette.border,
-    padding: Space.lg,
-    gap: Space.sm,
+    paddingHorizontal: Space.lg,
   },
-  name: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: KioskPalette.text,
-    textAlign: 'center',
-  },
-  code: {
-    fontSize: 13,
-    color: KioskPalette.textSecondary,
-    textAlign: 'center',
-    marginBottom: Space.xs,
-  },
-  metaRow: {
+  detailRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    borderTopWidth: 1,
-    borderTopColor: KioskPalette.border,
-    paddingTop: Space.sm,
+    paddingVertical: Space.md,
   },
-  metaLabel: {
-    fontSize: 13,
+  detailDivider: {
+    height: Hairline,
+    backgroundColor: KioskPalette.borderStrong,
+  },
+  detailLabel: {
+    fontSize: 14,
     color: KioskPalette.textSecondary,
   },
-  metaValue: {
+  detailValue: {
     fontSize: 14,
     fontWeight: '600',
     color: KioskPalette.text,
@@ -194,7 +206,7 @@ const styles = StyleSheet.create({
   },
   reasonText: {
     fontSize: 15,
-    color: '#F3B7B7',
+    color: '#FF9E99',
     textAlign: 'center',
     lineHeight: 22,
     fontWeight: '500',
@@ -207,11 +219,9 @@ const styles = StyleSheet.create({
   },
   repeatButton: {
     flex: 1,
-    minHeight: 48,
+    minHeight: 50,
     backgroundColor: KioskPalette.surfaceElevated,
     borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: KioskPalette.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -222,14 +232,14 @@ const styles = StyleSheet.create({
   },
   doneButton: {
     flex: 1,
-    minHeight: 48,
+    minHeight: 50,
     backgroundColor: KioskPalette.accent,
     borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
   doneText: {
-    fontWeight: '700',
+    fontWeight: '600',
     fontSize: 15,
     color: KioskPalette.accentInk,
   },

@@ -2,7 +2,12 @@ import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { AdminPalette, Space, Typography } from '@/constants/theme';
+import {
+  AdminPalette,
+  Hairline,
+  Space,
+  Typography,
+} from '@/constants/theme';
 
 interface ScreenHeaderProps {
   title: string;
@@ -15,10 +20,15 @@ export function ScreenHeader({ title, subtitle, right, bottom }: ScreenHeaderPro
   const insets = useSafeAreaInsets();
 
   return (
-    <View style={[styles.wrapper, { paddingTop: Math.max(insets.top, 16) + Space.sm }]}>
-      <View style={styles.row}>
+    <View
+      style={[
+        styles.wrapper,
+        { paddingTop: Math.max(insets.top, 14) + Space.sm },
+      ]}
+    >
+      <View style={styles.topRow}>
         <View style={styles.titleBlock}>
-          <Text style={Typography.titleLarge} numberOfLines={1}>
+          <Text style={Typography.largeTitle} numberOfLines={1}>
             {title}
           </Text>
           {subtitle ? (
@@ -36,13 +46,13 @@ export function ScreenHeader({ title, subtitle, right, bottom }: ScreenHeaderPro
 
 const styles = StyleSheet.create({
   wrapper: {
-    backgroundColor: AdminPalette.surface,
+    backgroundColor: AdminPalette.background,
     paddingHorizontal: Space.lg,
     paddingBottom: Space.md,
-    borderBottomWidth: 1,
+    borderBottomWidth: Hairline,
     borderBottomColor: AdminPalette.border,
   },
-  row: {
+  topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -54,7 +64,7 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 13,
-    fontWeight: '500',
+    fontWeight: '400',
     color: AdminPalette.textSecondary,
   },
   right: {

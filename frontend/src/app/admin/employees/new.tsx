@@ -4,7 +4,7 @@ import { router } from 'expo-router';
 
 import { createEmployee } from '@/api/employees';
 import { Card } from '@/components/Card';
-import { AdminPalette, Space } from '@/constants/theme';
+import { AdminPalette, Radius, Space } from '@/constants/theme';
 import { EmployeeForm, type EmployeeFormValues } from '@/features/employees/EmployeeForm';
 
 export default function NewEmployeeScreen() {
@@ -50,6 +50,7 @@ const styles = StyleSheet.create({
   },
   card: {
     padding: 0,
+    borderRadius: Radius.lg,
     overflow: 'hidden',
   },
 });

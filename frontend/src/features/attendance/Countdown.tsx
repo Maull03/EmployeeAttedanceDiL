@@ -13,7 +13,7 @@ export function Countdown({ value, mode, total = 5 }: CountdownProps) {
     return (
       <View style={styles.prepareContainer}>
         <Text style={styles.prepareNumber}>{value}</Text>
-        <Text style={styles.prepareHint}>Bersiap di depan kamera</Text>
+        <Text style={styles.prepareHint}>Bersiap melihat ke kamera</Text>
       </View>
     );
   }
@@ -23,8 +23,8 @@ export function Countdown({ value, mode, total = 5 }: CountdownProps) {
   return (
     <View style={styles.recordingContainer}>
       <View style={styles.recordingRow}>
-        <Text style={styles.recordingLabel}>Proses verifikasi liveness</Text>
-        <Text style={styles.recordingTime}>{value}s</Text>
+        <Text style={styles.recordingLabel}>Merekam verifikasi liveness</Text>
+        <Text style={styles.recordingTime}>{value} dtk</Text>
       </View>
       <View style={styles.barTrack}>
         <View style={[styles.barFill, { width: `${progress * 100}%` }]} />
@@ -40,11 +40,11 @@ const styles = StyleSheet.create({
     paddingVertical: Space.xs,
   },
   prepareNumber: {
-    fontSize: 64,
+    fontSize: 60,
     fontWeight: '700',
     color: KioskPalette.accent,
     fontVariant: ['tabular-nums'],
-    lineHeight: 70,
+    lineHeight: 66,
   },
   prepareHint: {
     fontSize: 13,
@@ -54,8 +54,6 @@ const styles = StyleSheet.create({
   recordingContainer: {
     backgroundColor: KioskPalette.surface,
     borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: KioskPalette.border,
     paddingHorizontal: Space.lg,
     paddingVertical: Space.md,
     gap: Space.sm,
@@ -68,17 +66,17 @@ const styles = StyleSheet.create({
   recordingLabel: {
     color: KioskPalette.textSecondary,
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '500',
   },
   recordingTime: {
     color: KioskPalette.text,
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },
   barTrack: {
-    height: 6,
-    backgroundColor: KioskPalette.border,
+    height: 5,
+    backgroundColor: KioskPalette.surfaceElevated,
     borderRadius: 3,
     overflow: 'hidden',
   },

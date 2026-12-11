@@ -12,14 +12,14 @@ interface ErrorStateProps {
 }
 
 export function ErrorState({
-  title = 'Gagal memuat data',
-  message = 'Terjadi kesalahan saat menghubungi server. Periksa koneksi Anda.',
+  title = 'Tidak Dapat Memuat Data',
+  message = 'Terjadi gangguan saat menghubungi server. Periksa koneksi Anda lalu coba lagi.',
   onRetry,
 }: ErrorStateProps) {
   return (
     <View style={styles.container}>
       <View style={styles.iconBox}>
-        <Icon name="alert" size={22} color={SemanticPalette.danger} />
+        <Icon name="alert" size={22} color={SemanticPalette.dangerText} />
       </View>
       <Text style={styles.title}>{title}</Text>
       <Text style={styles.message}>{message}</Text>
@@ -48,8 +48,6 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: Radius.md,
     backgroundColor: SemanticPalette.dangerTint,
-    borderWidth: 1,
-    borderColor: SemanticPalette.dangerBorder,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: Space.md,

@@ -20,6 +20,7 @@ import { ScreenHeader } from '@/components/ScreenHeader';
 import { TextField } from '@/components/TextField';
 import {
   AdminPalette,
+  Hairline,
   Radius,
   SemanticPalette,
   Space,
@@ -108,13 +109,12 @@ export default function SettingsScreen() {
 
       <ScreenHeader
         title="Pengaturan"
-        subtitle="Konfigurasi server backend & sesi admin"
+        subtitle="Server backend & akun admin"
       />
 
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        <Text style={styles.sectionTitle}>Koneksi Server</Text>
         <Card style={styles.sectionCard}>
-          <Text style={Typography.sectionLabel}>Koneksi Backend API</Text>
-
           <TextField
             label="URL Server API"
             value={urlInput}
@@ -152,9 +152,9 @@ export default function SettingsScreen() {
           <TouchableOpacity
             style={styles.resetLink}
             onPress={handleReset}
-            activeOpacity={0.75}
+            activeOpacity={0.7}
           >
-            <Text style={styles.resetLinkText}>Kembalikan URL & Key ke Default (.env)</Text>
+            <Text style={styles.resetLinkText}>Kembalikan ke Default (.env)</Text>
           </TouchableOpacity>
 
           {healthData ? (
@@ -164,9 +164,9 @@ export default function SettingsScreen() {
                 <Badge label={healthData.status.toUpperCase()} tone="success" />
               </View>
               <Text style={styles.healthRow}>
-                YOLOv8: {healthData.models.yolo ? 'Aktif' : 'Nonaktif'} · Landmarker:{' '}
-                {healthData.models.landmarks ? 'Aktif' : 'Nonaktif'} · FaceNet:{' '}
-                {healthData.models.facenet ? 'Aktif' : 'Nonaktif'}
+                YOLOv8: {healthData.models.yolo ? 'Aktif' : 'Off'} · Landmarker:{' '}
+                {healthData.models.landmarks ? 'Aktif' : 'Off'} · FaceNet:{' '}
+                {healthData.models.facenet ? 'Aktif' : 'Off'}
               </Text>
               <Text style={[styles.healthRow, Typography.tabular]}>
                 Karyawan wajah terdaftar: {healthData.registered_employees}
@@ -179,18 +179,21 @@ export default function SettingsScreen() {
           ) : null}
         </Card>
 
-        <Card style={styles.sectionCard}>
-          <Text style={Typography.sectionLabel}>Akun Admin</Text>
-          <View style={styles.accountRow}>
-            <Text style={styles.accountLabel}>Username Aktif</Text>
+        <Text style={styles.sectionTitle}>Akun</Text>
+        <View style={styles.groupedSection}>
+          <View style={styles.groupedRow}>
+            <Text style={styles.accountLabel}>Username Admin</Text>
             <Text style={styles.accountValue}>{username || '-'}</Text>
           </View>
-          <Button
-            title="Keluar (Logout)"
-            variant="danger"
+          <View style={styles.insetDivider} />
+          <TouchableOpacity
+            style={styles.logoutRow}
             onPress={handleLogout}
-          />
-        </Card>
+            activeOpacity={0.7}
+          >
+            <Text style={styles.logoutText}>Keluar dari Sesi Admin</Text>
+          </TouchableOpacity>
+        </View>
       </ScrollView>
     </View>
   );
@@ -203,14 +206,22 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: Space.lg,
-    gap: Space.md,
+    gap: Space.sm,
     paddingBottom: Space.xxl,
   },
+  sectionTitle: {
+    ...Typography.sectionHeader,
+    marginTop: Space.xs,
+    marginBottom: 2,
+  },
   sectionCard: {
-    gap: Space.md,
+    borderRadius: Radius.lg,
+    gap: Space.sm,
+    marginBottom: Space.md,
   },
   actionGroup: {
     gap: Space.sm + 2,
+    marginTop: Space.xs,
   },
   resetLink: {
     minHeight: 40,
@@ -218,14 +229,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   resetLinkText: {
-    color: AdminPalette.textSecondary,
-    fontSize: 13,
-    fontWeight: '600',
+    color: AdminPalette.primary,
+    fontSize: 14,
+    fontWeight: '500',
   },
   healthOk: {
     backgroundColor: SemanticPalette.successTint,
-    borderColor: SemanticPalette.successBorder,
-    borderWidth: 1,
     borderRadius: Radius.md,
     padding: Space.md,
     gap: 4,
@@ -237,40 +246,58 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   healthOkTitle: {
-    fontWeight: '700',
-    color: SemanticPalette.success,
+    fontWeight: '600',
+    color: SemanticPalette.successText,
     fontSize: 14,
   },
   healthRow: {
-    fontSize: 12,
+    fontSize: 13,
     color: AdminPalette.text,
   },
   healthFail: {
     backgroundColor: SemanticPalette.dangerTint,
-    borderColor: SemanticPalette.dangerBorder,
-    borderWidth: 1,
     borderRadius: Radius.md,
     padding: Space.md,
   },
   healthFailText: {
-    color: SemanticPalette.danger,
+    color: SemanticPalette.dangerText,
     fontSize: 13,
   },
-  accountRow: {
+  groupedSection: {
+    backgroundColor: AdminPalette.surface,
+    borderRadius: Radius.lg,
+    overflow: 'hidden',
+  },
+  groupedRow: {
+    minHeight: 50,
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: Space.xs,
-    borderTopWidth: 1,
-    borderTopColor: AdminPalette.border,
+    paddingHorizontal: Space.lg,
+  },
+  insetDivider: {
+    height: Hairline,
+    backgroundColor: AdminPalette.separator,
+    marginLeft: Space.lg,
   },
   accountLabel: {
-    fontSize: 14,
-    color: AdminPalette.textSecondary,
+    fontSize: 15,
+    color: AdminPalette.text,
   },
   accountValue: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: AdminPalette.text,
+    fontSize: 15,
+    fontWeight: '500',
+    color: AdminPalette.textSecondary,
+  },
+  logoutRow: {
+    minHeight: 50,
+    justifyContent: 'center',
+    alignItems: 'center',
+    paddingHorizontal: Space.lg,
+  },
+  logoutText: {
+    color: SemanticPalette.dangerText,
+    fontSize: 15,
+    fontWeight: '600',
   },
 });

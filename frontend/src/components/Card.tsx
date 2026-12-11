@@ -34,11 +34,8 @@ const styles = StyleSheet.create({
     backgroundColor: AdminPalette.surface,
     borderRadius: Radius.md,
     padding: Space.lg,
-    borderWidth: 1,
-    borderColor: AdminPalette.border,
   },
   muted: {
     backgroundColor: AdminPalette.surfaceMuted,
-    borderColor: AdminPalette.border,
   },
 });

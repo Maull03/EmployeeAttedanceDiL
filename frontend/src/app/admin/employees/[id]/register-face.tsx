@@ -32,10 +32,10 @@ import type { CameraView as CameraViewType } from 'expo-camera';
 
 const POSE_INSTRUCTIONS: Record<string, string> = {
   Depan: 'Hadap lurus ke kamera dengan ekspresi netral',
-  'Sedikit ke kiri': 'Tolehkan kepala sedikit ke arah kiri (±15°)',
-  'Sedikit ke kanan': 'Tolehkan kepala sedikit ke arah kanan (±15°)',
-  'Sedikit ke atas': 'Angkat dagu sedikit menghadap ke atas',
-  'Sedikit ke bawah': 'Tundukkan dagu sedikit menghadap ke bawah',
+  'Sedikit ke kiri': 'Tolehkan kepala sedikit ke kiri (±15°)',
+  'Sedikit ke kanan': 'Tolehkan kepala sedikit ke kanan (±15°)',
+  'Sedikit ke atas': 'Angkat dagu sedikit ke atas',
+  'Sedikit ke bawah': 'Tundukkan dagu sedikit ke bawah',
 };
 
 function friendlyReason(reason: string): string {
@@ -151,7 +151,7 @@ export default function RegisterFaceScreen() {
       <View style={styles.center}>
         <Card style={styles.successCard}>
           <View style={styles.successIcon}>
-            <Icon name="check" size={28} color={SemanticPalette.success} />
+            <Icon name="check" size={28} color={SemanticPalette.successText} />
           </View>
           <Text style={styles.successTitle}>Registrasi Wajah Berhasil</Text>
           <Text style={styles.successSub}>
@@ -168,14 +168,14 @@ export default function RegisterFaceScreen() {
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-      {/* Step progress & pose matrix */}
+      {/* Step progress & 5-pose matrix */}
       <Card style={styles.guideCard}>
         <View style={styles.progressHeader}>
-          <Text style={Typography.sectionLabel}>
+          <Text style={Typography.sectionHeader}>
             Langkah {activePoseIndex + 1} dari {POSES.length}
           </Text>
           <Text style={[styles.progressCount, Typography.tabular]}>
-            {capturedCount}/{POSES.length} foto terambil
+            {capturedCount}/{POSES.length} terambil
           </Text>
         </View>
 
@@ -190,13 +190,13 @@ export default function RegisterFaceScreen() {
         />
       </Card>
 
-      {/* Active pose instruction */}
-      <Card variant="muted" style={styles.instructionCard}>
+      {/* Large pose instruction */}
+      <View style={styles.instructionBanner}>
         <Text style={styles.activePoseTitle}>{currentCapture.pose}</Text>
         <Text style={styles.activePoseDesc}>
           {POSE_INSTRUCTIONS[currentCapture.pose] ?? 'Posisikan wajah di dalam bingkai'}
         </Text>
-      </Card>
+      </View>
 
       {/* Camera preview */}
       <View style={styles.cameraContainer}>
@@ -205,13 +205,12 @@ export default function RegisterFaceScreen() {
       </View>
 
       <Button
-        title={`Ambil Foto: ${currentCapture.pose}`}
+        title={`Ambil Foto (${currentCapture.pose})`}
         icon="camera"
         onPress={() => capturePhoto(cameraRef)}
-        style={styles.captureButton}
       />
 
-      {/* Captured thumbnails */}
+      {/* Thumbnails */}
       <View style={styles.thumbnailRow}>
         {captures.map((cap, i) => (
           <TouchableOpacity
@@ -236,14 +235,14 @@ export default function RegisterFaceScreen() {
 
       {uploadError ? (
         <View style={styles.errorBox}>
-          <Icon name="alert" size={16} color={SemanticPalette.danger} />
+          <Icon name="alert" size={16} color={SemanticPalette.dangerText} />
           <Text style={styles.errorText}>{uploadError}</Text>
         </View>
       ) : null}
 
       {uploadResult && hasFailures ? (
         <View style={styles.resultBox}>
-          <Text style={styles.resultTitle}>Validasi Server: Perlu Foto Ulang</Text>
+          <Text style={styles.resultTitle}>Hasil Validasi Server</Text>
           {captures
             .filter((c) => c.ok === false)
             .map((c) => (
@@ -259,8 +258,7 @@ export default function RegisterFaceScreen() {
 
       {allCaptured && !allOk ? (
         <Button
-          title={uploadResult ? 'Kirim Ulang (5 Foto)' : 'Kirim & Validasi ke Server'}
-          variant="accent"
+          title={uploadResult ? 'Kirim Ulang (5 Foto)' : 'Kirim & Validasi'}
           onPress={handleUpload}
           loading={isUploading}
         />
@@ -273,10 +271,9 @@ export default function RegisterFaceScreen() {
           variant="secondary"
           onPress={handleDeleteFace}
           loading={isDeleting}
-          style={styles.deleteButton}
         />
         <TouchableOpacity style={styles.resetLink} onPress={reset}>
-          <Text style={styles.resetLinkText}>Ulangi semua pengambilan foto</Text>
+          <Text style={styles.resetLinkText}>Ulangi pengambilan semua foto</Text>
         </TouchableOpacity>
       </View>
     </ScrollView>
@@ -302,6 +299,7 @@ const styles = StyleSheet.create({
   },
   permCard: {
     width: '100%',
+    borderRadius: Radius.lg,
     alignItems: 'center',
     gap: Space.md,
     padding: Space.xl,
@@ -328,6 +326,7 @@ const styles = StyleSheet.create({
   },
   successCard: {
     width: '100%',
+    borderRadius: Radius.lg,
     alignItems: 'center',
     gap: Space.md,
     padding: Space.xl,
@@ -337,15 +336,13 @@ const styles = StyleSheet.create({
     height: 56,
     borderRadius: 28,
     backgroundColor: SemanticPalette.successTint,
-    borderWidth: 1,
-    borderColor: SemanticPalette.successBorder,
     alignItems: 'center',
     justifyContent: 'center',
   },
   successTitle: {
-    fontSize: 19,
+    fontSize: 20,
     fontWeight: '700',
-    color: SemanticPalette.success,
+    color: AdminPalette.text,
     textAlign: 'center',
   },
   successSub: {
@@ -359,6 +356,7 @@ const styles = StyleSheet.create({
     marginTop: Space.sm,
   },
   guideCard: {
+    borderRadius: Radius.lg,
     gap: Space.sm,
   },
   progressHeader: {
@@ -367,9 +365,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   progressCount: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '600',
-    color: AdminPalette.accent,
+    color: AdminPalette.primary,
   },
   progressTrack: {
     height: 5,
@@ -379,20 +377,21 @@ const styles = StyleSheet.create({
   },
   progressFill: {
     height: '100%',
-    backgroundColor: AdminPalette.accent,
+    backgroundColor: AdminPalette.primary,
     borderRadius: 3,
   },
-  instructionCard: {
-    paddingVertical: Space.md,
+  instructionBanner: {
+    paddingHorizontal: Space.xs,
     gap: 2,
   },
   activePoseTitle: {
-    fontSize: 15,
+    fontSize: 18,
     fontWeight: '700',
-    color: AdminPalette.primary,
+    color: AdminPalette.text,
+    letterSpacing: -0.2,
   },
   activePoseDesc: {
-    fontSize: 13,
+    fontSize: 14,
     color: AdminPalette.textSecondary,
   },
   cameraContainer: {
@@ -400,8 +399,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     height: 310,
     backgroundColor: KioskPalette.background,
-    borderWidth: 1,
-    borderColor: AdminPalette.borderStrong,
     position: 'relative',
   },
   camera: {
@@ -415,11 +412,8 @@ const styles = StyleSheet.create({
     bottom: '12%',
     borderRadius: 200,
     borderWidth: 2,
-    borderColor: 'rgba(106, 196, 183, 0.7)',
+    borderColor: 'rgba(255, 255, 255, 0.72)',
     borderStyle: 'dashed',
-  },
-  captureButton: {
-    marginTop: Space.xs,
   },
   thumbnailRow: {
     flexDirection: 'row',
@@ -431,7 +425,7 @@ const styles = StyleSheet.create({
     aspectRatio: 1,
     borderRadius: Radius.sm,
     borderWidth: 1.5,
-    borderColor: AdminPalette.borderStrong,
+    borderColor: AdminPalette.separator,
     overflow: 'hidden',
     backgroundColor: AdminPalette.surface,
     justifyContent: 'center',
@@ -461,28 +455,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Space.sm,
     backgroundColor: SemanticPalette.dangerTint,
-    borderColor: SemanticPalette.dangerBorder,
-    borderWidth: 1,
     borderRadius: Radius.md,
     padding: Space.md,
   },
   errorText: {
     flex: 1,
-    color: SemanticPalette.danger,
+    color: SemanticPalette.dangerText,
     fontSize: 13,
   },
   resultBox: {
     backgroundColor: SemanticPalette.warningTint,
-    borderColor: SemanticPalette.warningBorder,
-    borderWidth: 1,
     borderRadius: Radius.md,
     padding: Space.md,
     gap: 4,
   },
   resultTitle: {
-    fontWeight: '700',
-    color: SemanticPalette.warning,
-    fontSize: 13,
+    fontWeight: '600',
+    color: SemanticPalette.warningText,
+    fontSize: 14,
     marginBottom: 4,
   },
   resultItem: {
@@ -500,11 +490,8 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   secondaryActions: {
-    marginTop: Space.sm,
-    gap: Space.sm,
-  },
-  deleteButton: {
-    borderColor: SemanticPalette.dangerBorder,
+    marginTop: Space.xs,
+    gap: Space.xs,
   },
   resetLink: {
     minHeight: 44,
@@ -512,8 +499,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   resetLinkText: {
-    color: AdminPalette.textSecondary,
-    fontSize: 13,
-    fontWeight: '600',
+    color: AdminPalette.primary,
+    fontSize: 14,
+    fontWeight: '500',
   },
 });

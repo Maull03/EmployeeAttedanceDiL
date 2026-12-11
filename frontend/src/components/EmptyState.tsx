@@ -51,8 +51,6 @@ const styles = StyleSheet.create({
     height: 48,
     borderRadius: Radius.md,
     backgroundColor: AdminPalette.surfaceMuted,
-    borderWidth: 1,
-    borderColor: AdminPalette.border,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: Space.md,

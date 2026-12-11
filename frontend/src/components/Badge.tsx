@@ -11,30 +11,25 @@ interface BadgeProps {
   style?: ViewStyle;
 }
 
-const TONE_MAP: Record<BadgeTone, { bg: string; border: string; text: string }> = {
+const TONE_MAP: Record<BadgeTone, { bg: string; text: string }> = {
   success: {
     bg: SemanticPalette.successTint,
-    border: SemanticPalette.successBorder,
-    text: SemanticPalette.success,
+    text: SemanticPalette.successText,
   },
   warning: {
     bg: SemanticPalette.warningTint,
-    border: SemanticPalette.warningBorder,
-    text: SemanticPalette.warning,
+    text: SemanticPalette.warningText,
   },
   danger: {
     bg: SemanticPalette.dangerTint,
-    border: SemanticPalette.dangerBorder,
-    text: SemanticPalette.danger,
+    text: SemanticPalette.dangerText,
   },
   info: {
     bg: SemanticPalette.infoTint,
-    border: SemanticPalette.infoBorder,
-    text: SemanticPalette.info,
+    text: SemanticPalette.infoText,
   },
   neutral: {
     bg: AdminPalette.surfaceMuted,
-    border: AdminPalette.border,
     text: AdminPalette.textSecondary,
   },
 };
@@ -42,13 +37,7 @@ const TONE_MAP: Record<BadgeTone, { bg: string; border: string; text: string }> 
 export function Badge({ label, tone = 'neutral', style }: BadgeProps) {
   const palette = TONE_MAP[tone];
   return (
-    <View
-      style={[
-        styles.badge,
-        { backgroundColor: palette.bg, borderColor: palette.border },
-        style,
-      ]}
-    >
+    <View style={[styles.badge, { backgroundColor: palette.bg }, style]}>
       <Text style={[styles.text, { color: palette.text }]} numberOfLines={1}>
         {label}
       </Text>
@@ -59,13 +48,12 @@ export function Badge({ label, tone = 'neutral', style }: BadgeProps) {
 const styles = StyleSheet.create({
   badge: {
     alignSelf: 'flex-start',
-    paddingHorizontal: Space.sm,
-    paddingVertical: 3,
-    borderRadius: Radius.sm,
-    borderWidth: 1,
+    paddingHorizontal: Space.sm + 2,
+    paddingVertical: 4,
+    borderRadius: Radius.pill,
   },
   text: {
-    fontSize: 11,
+    fontSize: 12,
     fontWeight: '600',
     fontVariant: ['tabular-nums'],
   },

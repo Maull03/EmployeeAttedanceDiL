@@ -5,6 +5,8 @@ import { Badge } from '@/components/Badge';
 import { Card } from '@/components/Card';
 import {
   AdminPalette,
+  Hairline,
+  Radius,
   SemanticPalette,
   Space,
   Typography,
@@ -36,10 +38,9 @@ export function SummaryTable({ summary }: SummaryTableProps) {
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-      {/* Experiment Matrix Completeness */}
-      <Card style={styles.sectionCard}>
+      <Card variant="elevated" style={styles.sectionCard}>
         <View style={styles.rowBetween}>
-          <Text style={Typography.sectionLabel}>Matriks 168 Percobaan</Text>
+          <Text style={Typography.sectionHeader}>Matriks 168 Percobaan</Text>
           <Badge
             label={matrix?.complete ? 'Lengkap' : `${actualTotal}/${targetTotal} Valid`}
             tone={matrix?.complete ? 'success' : 'info'}
@@ -53,34 +54,33 @@ export function SummaryTable({ summary }: SummaryTableProps) {
         {overall ? (
           <View style={styles.overallGrid}>
             <MetricCell
-              label="Akurasi Global"
+              label="Akurasi"
               value={`${overall.overall_accuracy_percent.toFixed(1)}%`}
               color={AdminPalette.primary}
             />
             <MetricCell
               label="FAR"
               value={`${overall.far_percent.toFixed(1)}%`}
-              color={SemanticPalette.warning}
+              color={SemanticPalette.warningText}
             />
             <MetricCell
               label="FRR"
               value={`${overall.frr_percent.toFixed(1)}%`}
-              color={SemanticPalette.info}
+              color={AdminPalette.text}
             />
             <MetricCell
               label="ARR"
               value={`${overall.attack_rejection_rate_percent.toFixed(1)}%`}
-              color={SemanticPalette.success}
+              color={SemanticPalette.successText}
             />
           </View>
         ) : null}
       </Card>
 
-      {/* Equal Error Rate (EER) */}
       {eer ? (
         <Card style={styles.sectionCard}>
           <View style={styles.rowBetween}>
-            <Text style={Typography.sectionLabel}>Equal Error Rate (EER)</Text>
+            <Text style={Typography.sectionHeader}>Equal Error Rate (EER)</Text>
             <Badge
               label={eer.available ? 'Tersedia' : 'Belum Tersedia'}
               tone={eer.available ? 'success' : 'neutral'}
@@ -94,31 +94,30 @@ export function SummaryTable({ summary }: SummaryTableProps) {
                 color={AdminPalette.primary}
               />
               <MetricCell
-                label="Ambang Batas"
+                label="Ambang"
                 value={eer.threshold != null ? eer.threshold.toFixed(4) : '-'}
-                color={AdminPalette.accent}
+                color={AdminPalette.text}
               />
               <MetricCell
-                label="Sampel Genuine"
+                label="Genuine"
                 value={String(eer.genuine_distance_count ?? 0)}
-                color={SemanticPalette.success}
+                color={SemanticPalette.successText}
               />
               <MetricCell
-                label="Sampel Impostor"
+                label="Impostor"
                 value={String(eer.impostor_distance_count ?? 0)}
-                color={SemanticPalette.danger}
+                color={SemanticPalette.dangerText}
               />
             </View>
           ) : (
             <Text style={styles.eerReason}>
               {eer.reason ??
-                'Memerlukan sampel jarak matching dari percobaan REAL maupun spoof untuk menyapu threshold.'}
+                'Memerlukan sampel jarak matching dari percobaan REAL maupun spoof.'}
             </Text>
           )}
         </Card>
       ) : null}
 
-      {/* Per-scenario Breakdown */}
       {scenarios.map(([scenario, data]) => {
         const scenarioPct =
           summary.target_per_scenario > 0
@@ -126,8 +125,8 @@ export function SummaryTable({ summary }: SummaryTableProps) {
             : 0;
         const primaryMetric =
           scenario === 'REAL'
-            ? { label: 'FRR', val: `${data.frr_percent.toFixed(1)}%`, color: SemanticPalette.info }
-            : { label: 'FAR', val: `${data.far_percent.toFixed(1)}%`, color: SemanticPalette.warning };
+            ? { label: 'FRR', val: `${data.frr_percent.toFixed(1)}%`, color: AdminPalette.primary }
+            : { label: 'FAR', val: `${data.far_percent.toFixed(1)}%`, color: SemanticPalette.warningText };
 
         return (
           <Card key={scenario} style={styles.sectionCard}>
@@ -151,12 +150,12 @@ export function SummaryTable({ summary }: SummaryTableProps) {
               <MetricCell
                 label="Diterima"
                 value={String(data.accepted)}
-                color={SemanticPalette.success}
+                color={SemanticPalette.successText}
               />
               <MetricCell
                 label="Ditolak"
                 value={String(data.rejected)}
-                color={SemanticPalette.danger}
+                color={SemanticPalette.dangerText}
               />
               <MetricCell
                 label={primaryMetric.label}
@@ -166,7 +165,7 @@ export function SummaryTable({ summary }: SummaryTableProps) {
               <MetricCell
                 label="ARR"
                 value={`${data.attack_rejection_rate_percent.toFixed(1)}%`}
-                color={AdminPalette.accent}
+                color={AdminPalette.text}
               />
             </View>
 
@@ -221,6 +220,7 @@ const styles = StyleSheet.create({
     paddingBottom: Space.xxl,
   },
   sectionCard: {
+    borderRadius: Radius.lg,
     gap: Space.md,
   },
   rowBetween: {
@@ -237,7 +237,7 @@ const styles = StyleSheet.create({
   },
   progressFill: {
     height: '100%',
-    backgroundColor: AdminPalette.accent,
+    backgroundColor: AdminPalette.primary,
     borderRadius: 3,
   },
   progressTrackSmall: {
@@ -263,12 +263,12 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '600',
     color: AdminPalette.text,
   },
   countTag: {
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '600',
     color: AdminPalette.primary,
   },
   gridRow: {
@@ -276,8 +276,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   divider: {
-    height: 1,
-    backgroundColor: AdminPalette.border,
+    height: Hairline,
+    backgroundColor: AdminPalette.separator,
   },
   failureStrip: {
     flexDirection: 'row',
@@ -294,12 +294,12 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   metricValue: {
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: '700',
     marginBottom: 2,
   },
   metricLabel: {
-    fontSize: 11,
+    fontSize: 12,
     color: AdminPalette.textSecondary,
     textAlign: 'center',
   },

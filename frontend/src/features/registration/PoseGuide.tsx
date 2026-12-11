@@ -1,12 +1,7 @@
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 
 import { Icon } from '@/components/Icon';
-import {
-  AdminPalette,
-  Radius,
-  SemanticPalette,
-  Space,
-} from '@/constants/theme';
+import { AdminPalette, SemanticPalette, Space } from '@/constants/theme';
 import type { PoseCapture } from './useFaceCapture';
 
 interface PoseGuideProps {
@@ -44,8 +39,8 @@ export function PoseGuide({
         const isFailed = cap.ok === false;
         const isPassed = cap.ok === true;
 
-        let borderColor: string = AdminPalette.borderStrong;
-        let bgColor: string = AdminPalette.surface;
+        let borderColor: string = AdminPalette.separator;
+        let bgColor: string = AdminPalette.surfaceMuted;
         let dotColor: string = AdminPalette.textMuted;
 
         if (isActive) {
@@ -55,15 +50,15 @@ export function PoseGuide({
         } else if (isFailed) {
           borderColor = SemanticPalette.danger;
           bgColor = SemanticPalette.dangerTint;
-          dotColor = SemanticPalette.danger;
+          dotColor = SemanticPalette.dangerText;
         } else if (isPassed) {
           borderColor = SemanticPalette.success;
           bgColor = SemanticPalette.successTint;
-          dotColor = SemanticPalette.success;
+          dotColor = SemanticPalette.successText;
         } else if (isCaptured) {
-          borderColor = AdminPalette.accent;
-          bgColor = AdminPalette.accentMuted;
-          dotColor = AdminPalette.accent;
+          borderColor = AdminPalette.primary;
+          bgColor = AdminPalette.surface;
+          dotColor = AdminPalette.primary;
         }
 
         const offset = POSE_DOT_OFFSET[cap.pose] ?? { dx: 0, dy: 0 };
@@ -73,7 +68,7 @@ export function PoseGuide({
             key={cap.pose}
             style={styles.poseItem}
             onPress={() => onSelectPose(index)}
-            activeOpacity={0.75}
+            activeOpacity={0.7}
             accessibilityRole="button"
             accessibilityLabel={`Pilih pose ${cap.pose}`}
           >
@@ -83,7 +78,6 @@ export function PoseGuide({
                 { borderColor, backgroundColor: bgColor },
               ]}
             >
-              {/* Directional gaze dot */}
               <View
                 style={[
                   styles.gazeDot,
@@ -143,7 +137,7 @@ const styles = StyleSheet.create({
   poseItem: {
     flex: 1,
     alignItems: 'center',
-    minHeight: 68,
+    minHeight: 66,
   },
   poseCircle: {
     width: 44,
@@ -161,8 +155,8 @@ const styles = StyleSheet.create({
   },
   statusBadge: {
     position: 'absolute',
-    bottom: -3,
-    right: -3,
+    bottom: -2,
+    right: -2,
     width: 17,
     height: 17,
     borderRadius: 9,
@@ -178,7 +172,7 @@ const styles = StyleSheet.create({
     backgroundColor: SemanticPalette.danger,
   },
   badgeCaptured: {
-    backgroundColor: AdminPalette.accent,
+    backgroundColor: AdminPalette.primary,
   },
   capturedDot: {
     width: 5,
@@ -187,19 +181,16 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
   },
   poseLabel: {
-    fontSize: 11,
-    fontWeight: '600',
+    fontSize: 12,
+    fontWeight: '500',
     color: AdminPalette.textSecondary,
     textAlign: 'center',
   },
   poseLabelActive: {
     color: AdminPalette.primary,
-    fontWeight: '700',
+    fontWeight: '600',
   },
   poseLabelFail: {
-    color: SemanticPalette.danger,
-  },
-  pillHint: {
-    borderRadius: Radius.sm,
+    color: SemanticPalette.dangerText,
   },
 });

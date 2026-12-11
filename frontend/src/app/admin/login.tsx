@@ -27,6 +27,7 @@ import { Icon } from '@/components/Icon';
 import { TextField } from '@/components/TextField';
 import {
   AdminPalette,
+  Hairline,
   Radius,
   SemanticPalette,
   Space,
@@ -78,7 +79,7 @@ export default function AdminLoginScreen() {
       const res = await getHealth();
       setConnResult({
         ok: true,
-        text: `Terhubung (${res.status}) · YOLO ${res.models.yolo ? 'OK' : 'Off'} · FaceNet ${res.models.facenet ? 'OK' : 'Off'}`,
+        text: `Terhubung (${res.status}) · YOLO ${res.models.yolo ? 'Aktif' : 'Off'} · FaceNet ${res.models.facenet ? 'Aktif' : 'Off'}`,
       });
     } catch (err: unknown) {
       setConnResult({
@@ -125,7 +126,7 @@ export default function AdminLoginScreen() {
       if (status === 401) {
         setServerError('Username atau password salah.');
       } else {
-        setServerError('Gagal menghubungi server. Periksa URL dan jaringan Anda.');
+        setServerError('Gagal menghubungi server. Periksa URL dan koneksi Anda.');
       }
     }
   };
@@ -146,10 +147,10 @@ export default function AdminLoginScreen() {
         <TouchableOpacity
           style={styles.backKiosk}
           onPress={() => router.replace('/')}
-          activeOpacity={0.75}
+          activeOpacity={0.7}
         >
-          <Icon name="arrowLeft" size={16} color={AdminPalette.textSecondary} />
-          <Text style={styles.backKioskText}>Mode Kiosk</Text>
+          <Icon name="chevronLeft" size={18} color={AdminPalette.primary} />
+          <Text style={styles.backKioskText}>Kiosk</Text>
         </TouchableOpacity>
       </View>
 
@@ -164,7 +165,7 @@ export default function AdminLoginScreen() {
           <View style={styles.logoMark}>
             <Icon name="shield" size={24} color={AdminPalette.primary} />
           </View>
-          <Text style={styles.appName}>Panel Admin</Text>
+          <Text style={styles.appName}>Masuk Admin</Text>
           <Text style={styles.subtitle}>
             Sistem Absensi Wajah · PT Hadi Scada Inovasindo
           </Text>
@@ -172,7 +173,7 @@ export default function AdminLoginScreen() {
 
         {serverError ? (
           <View style={styles.errorBanner}>
-            <Icon name="alert" size={16} color={SemanticPalette.danger} />
+            <Icon name="alert" size={16} color={SemanticPalette.dangerText} />
             <Text style={styles.errorText}>{serverError}</Text>
           </View>
         ) : null}
@@ -183,8 +184,8 @@ export default function AdminLoginScreen() {
             name="username"
             render={({ field: { onChange, onBlur, value } }) => (
               <TextField
-                label="Username Admin"
-                placeholder="Masukkan username"
+                label="Username"
+                placeholder="Masukkan username admin"
                 autoCapitalize="none"
                 autoCorrect={false}
                 value={value}
@@ -214,7 +215,7 @@ export default function AdminLoginScreen() {
           />
 
           <Button
-            title="Masuk ke Panel"
+            title="Masuk"
             onPress={() => handleSubmit(onSubmit)()}
             loading={isSubmitting}
             style={styles.submitBtn}
@@ -224,9 +225,9 @@ export default function AdminLoginScreen() {
         <TouchableOpacity
           style={styles.configLink}
           onPress={openConfig}
-          activeOpacity={0.75}
+          activeOpacity={0.7}
         >
-          <Icon name="sliders" size={15} color={AdminPalette.accent} />
+          <Icon name="sliders" size={15} color={AdminPalette.primary} />
           <Text style={styles.configLinkText}>Konfigurasi Server & Tes Koneksi</Text>
         </TouchableOpacity>
       </ScrollView>
@@ -246,7 +247,7 @@ export default function AdminLoginScreen() {
                 style={styles.closeBtn}
                 accessibilityLabel="Tutup"
               >
-                <Icon name="x" size={16} color={AdminPalette.textSecondary} />
+                <Icon name="x" size={15} color={AdminPalette.textSecondary} />
               </TouchableOpacity>
             </View>
 
@@ -279,7 +280,11 @@ export default function AdminLoginScreen() {
                 <Text
                   style={[
                     styles.connResultText,
-                    { color: connResult.ok ? SemanticPalette.success : SemanticPalette.danger },
+                    {
+                      color: connResult.ok
+                        ? SemanticPalette.successText
+                        : SemanticPalette.dangerText,
+                    },
                   ]}
                 >
                   {connResult.text}
@@ -318,54 +323,48 @@ const styles = StyleSheet.create({
     backgroundColor: AdminPalette.background,
   },
   topNav: {
-    paddingHorizontal: Space.lg,
+    paddingHorizontal: Space.md,
     alignItems: 'flex-start',
   },
   backKiosk: {
     minHeight: 44,
-    paddingHorizontal: Space.md,
-    borderRadius: Radius.pill,
-    backgroundColor: AdminPalette.surface,
-    borderWidth: 1,
-    borderColor: AdminPalette.border,
+    paddingHorizontal: Space.xs,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 2,
   },
   backKioskText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: AdminPalette.textSecondary,
+    fontSize: 16,
+    fontWeight: '500',
+    color: AdminPalette.primary,
   },
   container: {
     flexGrow: 1,
     justifyContent: 'center',
     paddingHorizontal: Space.lg,
-    paddingTop: Space.lg,
+    paddingTop: Space.md,
   },
   header: {
     alignItems: 'center',
     marginBottom: Space.xl,
   },
   logoMark: {
-    width: 52,
-    height: 52,
-    borderRadius: Radius.md,
+    width: 54,
+    height: 54,
+    borderRadius: Radius.lg,
     backgroundColor: AdminPalette.primaryMuted,
-    borderWidth: 1,
-    borderColor: AdminPalette.border,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: Space.md,
   },
   appName: {
-    fontSize: 24,
+    fontSize: 28,
     fontWeight: '700',
     color: AdminPalette.text,
-    letterSpacing: -0.3,
+    letterSpacing: -0.4,
   },
   subtitle: {
-    fontSize: 13,
+    fontSize: 14,
     color: AdminPalette.textSecondary,
     marginTop: 4,
     textAlign: 'center',
@@ -375,23 +374,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Space.sm,
     backgroundColor: SemanticPalette.dangerTint,
-    borderColor: SemanticPalette.dangerBorder,
-    borderWidth: 1,
     borderRadius: Radius.md,
     padding: Space.md,
     marginBottom: Space.md,
   },
   errorText: {
     flex: 1,
-    color: SemanticPalette.danger,
+    color: SemanticPalette.dangerText,
     fontSize: 13,
     fontWeight: '500',
   },
   formCard: {
+    borderRadius: Radius.lg,
     padding: Space.lg,
   },
   submitBtn: {
-    marginTop: Space.sm,
+    marginTop: Space.xs,
   },
   configLink: {
     marginTop: Space.lg,
@@ -403,16 +401,17 @@ const styles = StyleSheet.create({
   },
   configLinkText: {
     color: AdminPalette.primary,
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: '500',
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(13, 23, 33, 0.45)',
+    backgroundColor: 'rgba(16, 17, 20, 0.4)',
     justifyContent: 'center',
     padding: Space.lg,
   },
   modalCard: {
+    borderRadius: Radius.lg,
     padding: Space.lg,
   },
   modalHeader: {
@@ -422,14 +421,14 @@ const styles = StyleSheet.create({
     marginBottom: Space.md,
   },
   modalTitle: {
-    fontSize: 17,
+    fontSize: 18,
     fontWeight: '700',
     color: AdminPalette.text,
   },
   closeBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: Radius.pill,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: AdminPalette.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
@@ -437,16 +436,13 @@ const styles = StyleSheet.create({
   connResultBox: {
     padding: Space.md,
     borderRadius: Radius.sm,
-    borderWidth: 1,
     marginBottom: Space.md,
   },
   connOk: {
     backgroundColor: SemanticPalette.successTint,
-    borderColor: SemanticPalette.successBorder,
   },
   connFail: {
     backgroundColor: SemanticPalette.dangerTint,
-    borderColor: SemanticPalette.dangerBorder,
   },
   connResultText: {
     fontSize: 13,
@@ -459,6 +455,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     marginTop: Space.md,
+    borderTopWidth: Hairline,
+    borderTopColor: AdminPalette.separator,
+    paddingTop: Space.sm,
   },
   modalSecondaryBtn: {
     minHeight: 40,
@@ -467,12 +466,12 @@ const styles = StyleSheet.create({
   },
   modalSecondaryText: {
     color: AdminPalette.primary,
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '500',
   },
   modalCloseText: {
     color: AdminPalette.textSecondary,
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '500',
   },
 });

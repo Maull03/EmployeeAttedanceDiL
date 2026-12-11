@@ -1,6 +1,5 @@
 import {
   View,
-  Text,
   TextInput,
   FlatList,
   TouchableOpacity,
@@ -18,10 +17,17 @@ import { ErrorState } from '@/components/ErrorState';
 import { Icon } from '@/components/Icon';
 import { Loading } from '@/components/Loading';
 import { ScreenHeader } from '@/components/ScreenHeader';
-import { AdminPalette, Radius, Space, Typography } from '@/constants/theme';
+import { SegmentedControl } from '@/components/SegmentedControl';
+import { AdminPalette, Hairline, Radius, Space } from '@/constants/theme';
 import { EmployeeCard } from '@/features/employees/EmployeeCard';
 
 type StatusFilter = 'active' | 'inactive' | 'all';
+
+const FILTER_OPTIONS = [
+  { key: 'active', label: 'Aktif' },
+  { key: 'inactive', label: 'Nonaktif' },
+  { key: 'all', label: 'Semua' },
+] as const;
 
 export default function EmployeesScreen() {
   const [search, setSearch] = useState('');
@@ -42,27 +48,27 @@ export default function EmployeesScreen() {
       <StatusBar barStyle="dark-content" />
 
       <ScreenHeader
-        title="Direktori Karyawan"
-        subtitle={`${employees.length} karyawan ditampilkan`}
+        title="Karyawan"
+        subtitle={`${employees.length} orang`}
         right={
           <TouchableOpacity
             style={styles.addButton}
             onPress={() => router.push('/admin/employees/new')}
-            activeOpacity={0.8}
+            activeOpacity={0.75}
             accessibilityRole="button"
             accessibilityLabel="Tambah karyawan baru"
           >
-            <Icon name="plus" size={18} color="#FFFFFF" />
+            <Icon name="plus" size={20} color="#FFFFFF" />
           </TouchableOpacity>
         }
         bottom={
           <View style={styles.controls}>
             <View style={styles.searchWrap}>
-              <Icon name="search" size={16} color={AdminPalette.textMuted} />
+              <Icon name="search" size={16} color={AdminPalette.textSecondary} />
               <TextInput
                 style={styles.searchInput}
-                placeholder="Cari nama atau kode karyawan…"
-                placeholderTextColor={AdminPalette.textMuted}
+                placeholder="Cari nama atau kode karyawan"
+                placeholderTextColor={AdminPalette.textSecondary}
                 value={search}
                 onChangeText={setSearch}
                 clearButtonMode="while-editing"
@@ -70,37 +76,11 @@ export default function EmployeesScreen() {
               />
             </View>
 
-            <View style={styles.filterRow}>
-              {(
-                [
-                  { key: 'active', label: 'Aktif' },
-                  { key: 'inactive', label: 'Nonaktif' },
-                  { key: 'all', label: 'Semua' },
-                ] as const
-              ).map((opt) => {
-                const isSelected = statusFilter === opt.key;
-                return (
-                  <TouchableOpacity
-                    key={opt.key}
-                    style={[
-                      styles.filterChip,
-                      isSelected && styles.filterChipActive,
-                    ]}
-                    onPress={() => setStatusFilter(opt.key)}
-                    activeOpacity={0.75}
-                  >
-                    <Text
-                      style={[
-                        styles.filterText,
-                        isSelected && styles.filterTextActive,
-                      ]}
-                    >
-                      {opt.label}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
+            <SegmentedControl
+              options={FILTER_OPTIONS}
+              value={statusFilter}
+              onChange={setStatusFilter}
+            />
           </View>
         }
       />
@@ -115,11 +95,11 @@ export default function EmployeesScreen() {
       ) : employees.length === 0 ? (
         <EmptyState
           icon="users"
-          title={search ? 'Tidak ada hasil pencarian' : 'Belum ada karyawan'}
+          title={search ? 'Tidak ada hasil' : 'Belum ada karyawan'}
           description={
             search
-              ? `Tidak ditemukan karyawan untuk kata kunci "${search}".`
-              : 'Tambahkan karyawan baru untuk mendaftarkan data wajah absensi.'
+              ? `Tidak ditemukan karyawan untuk "${search}".`
+              : 'Tambahkan karyawan untuk mulai mendaftarkan data wajah.'
           }
           actionLabel={!search ? 'Tambah Karyawan' : undefined}
           onAction={!search ? () => router.push('/admin/employees/new') : undefined}
@@ -128,18 +108,34 @@ export default function EmployeesScreen() {
         <FlatList
           data={employees}
           keyExtractor={(item) => String(item.id)}
-          contentContainerStyle={styles.list}
-          renderItem={({ item }) => (
-            <EmployeeCard
-              employee={item}
-              onPress={() =>
-                router.push(
-                  `/admin/employees/${item.id}` as `/admin/employees/${string}`,
-                )
-              }
-            />
+          contentContainerStyle={styles.listContent}
+          renderItem={({ item, index }) => {
+            const isFirst = index === 0;
+            const isLast = index === employees.length - 1;
+            return (
+              <View
+                style={[
+                  styles.rowContainer,
+                  isFirst && styles.rowFirst,
+                  isLast && styles.rowLast,
+                ]}
+              >
+                <EmployeeCard
+                  employee={item}
+                  onPress={() =>
+                    router.push(
+                      `/admin/employees/${item.id}` as `/admin/employees/${string}`,
+                    )
+                  }
+                />
+              </View>
+            );
+          }}
+          ItemSeparatorComponent={() => (
+            <View style={styles.separatorTrack}>
+              <View style={styles.separatorLine} />
+            </View>
           )}
-          ItemSeparatorComponent={() => <View style={styles.separator} />}
         />
       )}
     </View>
@@ -153,9 +149,9 @@ const styles = StyleSheet.create({
   },
   addButton: {
     backgroundColor: AdminPalette.primary,
-    width: 44,
-    height: 44,
-    borderRadius: Radius.md,
+    width: 38,
+    height: 38,
+    borderRadius: 19,
     justifyContent: 'center',
     alignItems: 'center',
   },
@@ -166,52 +162,40 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Space.sm,
-    backgroundColor: AdminPalette.background,
-    borderWidth: 1,
-    borderColor: AdminPalette.border,
-    borderRadius: Radius.md,
+    backgroundColor: AdminPalette.surfaceSubtle,
+    borderRadius: Radius.sm,
     paddingHorizontal: Space.md,
-    minHeight: 44,
+    minHeight: 40,
   },
   searchInput: {
     flex: 1,
     fontSize: 15,
     color: AdminPalette.text,
-    paddingVertical: Space.sm,
+    paddingVertical: Space.xs + 2,
   },
-  filterRow: {
-    flexDirection: 'row',
-    backgroundColor: AdminPalette.surfaceMuted,
-    borderRadius: Radius.sm,
-    padding: 3,
-    gap: 3,
-  },
-  filterChip: {
-    flex: 1,
-    minHeight: 36,
-    borderRadius: Radius.sm - 2,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  filterChipActive: {
-    backgroundColor: AdminPalette.surface,
-    borderWidth: 1,
-    borderColor: AdminPalette.border,
-  },
-  filterText: {
-    ...Typography.caption,
-    fontSize: 13,
-    fontWeight: '600',
-    color: AdminPalette.textSecondary,
-  },
-  filterTextActive: {
-    color: AdminPalette.primary,
-  },
-  list: {
-    padding: Space.lg,
+  listContent: {
+    paddingHorizontal: Space.lg,
+    paddingTop: Space.md,
     paddingBottom: Space.xxl,
   },
-  separator: {
-    height: Space.sm + 2,
+  rowContainer: {
+    overflow: 'hidden',
+    backgroundColor: AdminPalette.surface,
+  },
+  rowFirst: {
+    borderTopLeftRadius: Radius.lg,
+    borderTopRightRadius: Radius.lg,
+  },
+  rowLast: {
+    borderBottomLeftRadius: Radius.lg,
+    borderBottomRightRadius: Radius.lg,
+  },
+  separatorTrack: {
+    backgroundColor: AdminPalette.surface,
+  },
+  separatorLine: {
+    height: Hairline,
+    backgroundColor: AdminPalette.separator,
+    marginLeft: 68,
   },
 });

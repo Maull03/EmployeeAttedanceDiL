@@ -7,7 +7,7 @@ interface LoadingProps {
   text?: string;
 }
 
-export function Loading({ text = 'Memuat data…' }: LoadingProps) {
+export function Loading({ text = 'Memuat…' }: LoadingProps) {
   return (
     <View style={styles.container}>
       <ActivityIndicator size="large" color={AdminPalette.primary} />

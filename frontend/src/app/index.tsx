@@ -2,6 +2,8 @@ import {
   View,
   Text,
   TouchableOpacity,
+  Pressable,
+  Animated,
   StyleSheet,
   StatusBar,
 } from 'react-native';
@@ -13,7 +15,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getTodayAttendance } from '@/api/attendance';
 import { getHealth } from '@/api/health';
 import { Icon } from '@/components/Icon';
-import { KioskPalette, Radius, Space } from '@/constants/theme';
+import { SurfaceMaterial } from '@/components/SurfaceMaterial';
+import { Hairline, KioskPalette, Radius, Space } from '@/constants/theme';
 import { getErrorMessage } from '@/lib/errors';
 import { useAttendanceTypeStore } from '@/store/attendanceType';
 import { useSettingsStore } from '@/store/settings';
@@ -50,6 +53,7 @@ export default function HomeScreen() {
   const testMode = useTestModeStore((s) => s.isActive);
   const testConfig = useTestModeStore((s) => s.config);
   const baseUrl = useSettingsStore((s) => s.baseUrl);
+  const [scanScale] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
     const timer = setInterval(() => setClock(getWIBTime()), 1000);
@@ -89,19 +93,27 @@ export default function HomeScreen() {
   const checkedInCount = todayRows?.filter((r) => r.check_in_at !== null).length ?? 0;
   const checkedOutCount = todayRows?.filter((r) => r.check_out_at !== null).length ?? 0;
 
+  const animateScanBtn = (toValue: number) => {
+    Animated.timing(scanScale, {
+      toValue,
+      duration: 110,
+      useNativeDriver: true,
+    }).start();
+  };
+
   return (
     <View
       style={[
         styles.container,
         {
-          paddingTop: Math.max(insets.top, 16) + Space.sm,
+          paddingTop: Math.max(insets.top, 14) + Space.sm,
           paddingBottom: Math.max(insets.bottom, 16) + Space.md,
         },
       ]}
     >
       <StatusBar barStyle="light-content" />
 
-      {/* Top utility bar */}
+      {/* Top Navigation Utility */}
       <View style={styles.topBar}>
         <View style={styles.brandGroup}>
           <View style={styles.brandMark}>
@@ -109,29 +121,30 @@ export default function HomeScreen() {
           </View>
           <View>
             <Text style={styles.companyName}>PT Hadi Scada Inovasindo</Text>
-            <Text style={styles.companySub}>Kiosk Absensi Biometrik</Text>
+            <Text style={styles.companySub}>Absensi Biometrik</Text>
           </View>
         </View>
 
         <Link href="/admin/login" asChild>
           <TouchableOpacity
-            style={styles.adminLink}
             activeOpacity={0.75}
             accessibilityRole="button"
             accessibilityLabel="Buka Panel Admin"
           >
-            <Icon name="shield" size={15} color={KioskPalette.textSecondary} />
-            <Text style={styles.adminLinkText}>Admin</Text>
+            <SurfaceMaterial scheme="dark" style={styles.adminLink}>
+              <Icon name="shield" size={14} color={KioskPalette.textSecondary} />
+              <Text style={styles.adminLinkText}>Admin</Text>
+            </SurfaceMaterial>
           </TouchableOpacity>
         </Link>
       </View>
 
-      {/* Dry-run banner when biometric test mode is enabled */}
+      {/* Dry-run indicator banner */}
       {testMode ? (
         <View style={styles.testBanner}>
-          <Icon name="alert" size={16} color="#F3C66F" />
+          <Icon name="alert" size={15} color={KioskPalette.warning} />
           <View style={styles.testBannerCopy}>
-            <Text style={styles.testBannerTitle}>MODE PENGUJIAN AKTIF (DRY-RUN)</Text>
+            <Text style={styles.testBannerTitle}>Mode Pengujian Aktif (Dry-Run)</Text>
             <Text style={styles.testBannerSub}>
               {testConfig.scenario ?? 'Skenario'} · {testConfig.variant ?? '-'} ·{' '}
               {testConfig.lighting ?? '-'}
@@ -141,11 +154,9 @@ export default function HomeScreen() {
         </View>
       ) : null}
 
-      {/* Central clock + live server status */}
+      {/* Center Display Clock & Operational Strip */}
       <View style={styles.centerBlock}>
-        <View style={styles.wibPill}>
-          <Text style={styles.wibPillText}>WAKTU INDONESIA BARAT</Text>
-        </View>
+        <Text style={styles.wibLabel}>WIB (UTC+7)</Text>
         <Text style={styles.time} adjustsFontSizeToFit numberOfLines={1}>
           {clock.time}
         </Text>
@@ -160,19 +171,15 @@ export default function HomeScreen() {
               ]}
             />
             <Text style={styles.statusLabel}>
-              {serverOk ? 'Server siap menerima verifikasi' : 'Server tidak terhubung'}
+              {serverOk ? 'Server Terhubung' : 'Server Tidak Terhubung'}
             </Text>
           </View>
 
           {serverOk && todayRows ? (
             <View style={styles.summaryStrip}>
               <Text style={styles.summaryText}>
-                Kehadiran hari ini:{' '}
-                <Text style={styles.summaryStrong}>
-                  {checkedInCount}/{totalEmployees} masuk
-                </Text>
-                {'  ·  '}
-                <Text style={styles.summaryStrong}>{checkedOutCount} pulang</Text>
+                Hari ini: <Text style={styles.summaryStrong}>{checkedInCount}/{totalEmployees}</Text> masuk ·{' '}
+                <Text style={styles.summaryStrong}>{checkedOutCount}</Text> pulang
               </Text>
             </View>
           ) : null}
@@ -180,18 +187,18 @@ export default function HomeScreen() {
           {!serverOk ? (
             <View style={styles.offlineInfo}>
               <Text style={styles.offlineHint}>
-                Pastikan backend menyala dan terhubung ke jaringan atau tunnel ADB yang sama.
+                Pastikan backend aktif dan terhubung di jaringan atau tunnel ADB yang sama.
               </Text>
               <Text style={styles.offlineTarget} numberOfLines={2}>
-                Target: {baseUrl}
-                {healthError ? ` (${getErrorMessage(healthError)})` : ''}
+                {baseUrl}
+                {healthError ? ` · ${getErrorMessage(healthError)}` : ''}
               </Text>
             </View>
           ) : null}
         </View>
       </View>
 
-      {/* Bottom mode switch & primary action */}
+      {/* Bottom Controls */}
       <View style={styles.actionArea}>
         <View style={styles.toggleTrack}>
           <TouchableOpacity
@@ -230,27 +237,34 @@ export default function HomeScreen() {
           </TouchableOpacity>
         </View>
 
-        <TouchableOpacity
-          style={[styles.scanButton, !serverOk && styles.scanButtonDisabled]}
-          onPress={() => router.push('/scan')}
-          activeOpacity={0.85}
-          disabled={!serverOk}
-          accessibilityRole="button"
-        >
-          <Icon
-            name={serverOk ? 'scan' : 'alert'}
-            size={20}
-            color={serverOk ? KioskPalette.accentInk : KioskPalette.textSecondary}
-          />
-          <Text
-            style={[
-              styles.scanButtonText,
-              !serverOk && styles.scanButtonTextDisabled,
+        <Animated.View style={{ transform: [{ scale: scanScale }] }}>
+          <Pressable
+            style={({ pressed }) => [
+              styles.scanButton,
+              !serverOk && styles.scanButtonDisabled,
+              serverOk && pressed && styles.scanButtonPressed,
             ]}
+            onPress={() => router.push('/scan')}
+            onPressIn={() => serverOk && animateScanBtn(0.98)}
+            onPressOut={() => animateScanBtn(1)}
+            disabled={!serverOk}
+            accessibilityRole="button"
           >
-            {serverOk ? 'Mulai Pindai Wajah' : 'Server Tidak Tersedia'}
-          </Text>
-        </TouchableOpacity>
+            <Icon
+              name={serverOk ? 'scan' : 'alert'}
+              size={20}
+              color={serverOk ? KioskPalette.accentInk : KioskPalette.textSecondary}
+            />
+            <Text
+              style={[
+                styles.scanButtonText,
+                !serverOk && styles.scanButtonTextDisabled,
+              ]}
+            >
+              {serverOk ? 'Mulai Pindai Wajah' : 'Server Tidak Tersedia'}
+            </Text>
+          </Pressable>
+        </Animated.View>
       </View>
     </View>
   );
@@ -280,8 +294,6 @@ const styles = StyleSheet.create({
     height: 36,
     borderRadius: Radius.sm,
     backgroundColor: KioskPalette.surface,
-    borderWidth: 1,
-    borderColor: KioskPalette.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -289,21 +301,22 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
     color: KioskPalette.text,
+    letterSpacing: -0.2,
   },
   companySub: {
     fontSize: 12,
     color: KioskPalette.textSecondary,
   },
   adminLink: {
-    minHeight: 44,
-    paddingHorizontal: Space.md,
+    minHeight: 40,
+    paddingHorizontal: Space.md + 2,
     borderRadius: Radius.pill,
-    backgroundColor: KioskPalette.surface,
-    borderWidth: 1,
-    borderColor: KioskPalette.border,
+    borderWidth: Hairline,
+    borderColor: KioskPalette.borderStrong,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    overflow: 'hidden',
   },
   adminLinkText: {
     color: KioskPalette.textSecondary,
@@ -315,21 +328,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Space.sm,
     backgroundColor: KioskPalette.warningTint,
-    borderWidth: 1,
-    borderColor: KioskPalette.warning,
     borderRadius: Radius.md,
     paddingHorizontal: Space.md,
-    paddingVertical: Space.sm,
+    paddingVertical: Space.sm + 2,
     marginTop: Space.md,
   },
   testBannerCopy: {
     flex: 1,
   },
   testBannerTitle: {
-    color: '#F3C66F',
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.5,
+    color: KioskPalette.warning,
+    fontSize: 12,
+    fontWeight: '600',
   },
   testBannerSub: {
     color: KioskPalette.textSecondary,
@@ -339,33 +349,25 @@ const styles = StyleSheet.create({
   centerBlock: {
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: Space.lg,
+    paddingVertical: Space.md,
   },
-  wibPill: {
-    paddingHorizontal: Space.md,
-    paddingVertical: 4,
-    borderRadius: Radius.pill,
-    backgroundColor: KioskPalette.surface,
-    borderWidth: 1,
-    borderColor: KioskPalette.border,
-    marginBottom: Space.sm,
-  },
-  wibPillText: {
-    color: KioskPalette.accent,
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.9,
+  wibLabel: {
+    color: KioskPalette.textSecondary,
+    fontSize: 12,
+    fontWeight: '600',
+    letterSpacing: 0.4,
+    marginBottom: 4,
   },
   time: {
-    fontSize: 56,
-    fontWeight: '700',
+    fontSize: 60,
+    fontWeight: '600',
     color: KioskPalette.text,
-    letterSpacing: 1,
+    letterSpacing: -1,
     fontVariant: ['tabular-nums'],
   },
   date: {
-    fontSize: 15,
-    fontWeight: '500',
+    fontSize: 16,
+    fontWeight: '400',
     color: KioskPalette.textSecondary,
     marginTop: 2,
     marginBottom: Space.xl,
@@ -373,10 +375,8 @@ const styles = StyleSheet.create({
   statusCard: {
     width: '100%',
     backgroundColor: KioskPalette.surface,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: KioskPalette.border,
-    padding: Space.md,
+    borderRadius: Radius.lg,
+    padding: Space.md + 2,
     gap: Space.sm,
   },
   statusRow: {
@@ -391,19 +391,19 @@ const styles = StyleSheet.create({
     borderRadius: 4,
   },
   dotConnected: {
-    backgroundColor: KioskPalette.accent,
+    backgroundColor: KioskPalette.success,
   },
   dotDisconnected: {
     backgroundColor: KioskPalette.danger,
   },
   statusLabel: {
     color: KioskPalette.text,
-    fontSize: 13,
-    fontWeight: '600',
+    fontSize: 14,
+    fontWeight: '500',
   },
   summaryStrip: {
-    borderTopWidth: 1,
-    borderTopColor: KioskPalette.border,
+    borderTopWidth: Hairline,
+    borderTopColor: KioskPalette.borderStrong,
     paddingTop: Space.sm,
     alignItems: 'center',
   },
@@ -417,13 +417,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   offlineInfo: {
-    borderTopWidth: 1,
-    borderTopColor: KioskPalette.border,
+    borderTopWidth: Hairline,
+    borderTopColor: KioskPalette.borderStrong,
     paddingTop: Space.sm,
     gap: 4,
   },
   offlineHint: {
-    color: '#EAA3A3',
+    color: KioskPalette.textSecondary,
     fontSize: 12,
     textAlign: 'center',
     lineHeight: 17,
@@ -440,31 +440,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     backgroundColor: KioskPalette.surface,
     borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: KioskPalette.border,
-    padding: 4,
-    gap: 4,
+    padding: 3,
+    gap: 3,
   },
   toggleOption: {
     flex: 1,
-    minHeight: 48,
+    minHeight: 46,
     borderRadius: Radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },
   toggleOptionActive: {
     backgroundColor: KioskPalette.surfaceElevated,
-    borderWidth: 1,
-    borderColor: KioskPalette.accent,
   },
   toggleLabel: {
     color: KioskPalette.textSecondary,
     fontSize: 15,
-    fontWeight: '600',
+    fontWeight: '500',
   },
   toggleLabelActive: {
-    color: KioskPalette.accent,
-    fontWeight: '700',
+    color: KioskPalette.text,
+    fontWeight: '600',
   },
   scanButton: {
     minHeight: 56,
@@ -476,15 +472,17 @@ const styles = StyleSheet.create({
     gap: Space.sm,
     paddingHorizontal: Space.lg,
   },
+  scanButtonPressed: {
+    opacity: 0.88,
+  },
   scanButtonDisabled: {
-    backgroundColor: KioskPalette.surfaceElevated,
-    borderWidth: 1,
-    borderColor: KioskPalette.border,
+    backgroundColor: KioskPalette.surface,
   },
   scanButtonText: {
     color: KioskPalette.accentInk,
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '600',
+    letterSpacing: -0.2,
   },
   scanButtonTextDisabled: {
     color: KioskPalette.textSecondary,

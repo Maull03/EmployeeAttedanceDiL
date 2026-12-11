@@ -1,12 +1,15 @@
 import { Tabs } from 'expo-router';
+import { Platform, StyleSheet } from 'react-native';
+import { GlassView, isLiquidGlassAvailable } from 'expo-glass-effect';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
-import { AdminPalette } from '@/constants/theme';
+import { AdminPalette, Hairline } from '@/constants/theme';
 
 export default function AdminTabsLayout() {
   const insets = useSafeAreaInsets();
   const bottomPad = Math.max(insets.bottom, 8);
+  const useGlassTabBar = Platform.OS === 'ios' && isLiquidGlassAvailable();
 
   return (
     <Tabs
@@ -14,10 +17,19 @@ export default function AdminTabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: AdminPalette.primary,
         tabBarInactiveTintColor: AdminPalette.textSecondary,
+        tabBarBackground: useGlassTabBar
+          ? () => (
+              <GlassView
+                glassEffectStyle="regular"
+                colorScheme="light"
+                style={StyleSheet.absoluteFill}
+              />
+            )
+          : undefined,
         tabBarStyle: {
-          backgroundColor: AdminPalette.surface,
+          backgroundColor: useGlassTabBar ? 'transparent' : AdminPalette.surface,
           borderTopColor: AdminPalette.border,
-          borderTopWidth: 1,
+          borderTopWidth: Hairline,
           height: 56 + bottomPad,
           paddingBottom: bottomPad,
           paddingTop: 6,

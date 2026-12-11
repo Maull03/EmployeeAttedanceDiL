@@ -25,8 +25,10 @@ import { ErrorState } from '@/components/ErrorState';
 import { Icon } from '@/components/Icon';
 import { Loading } from '@/components/Loading';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { SegmentedControl } from '@/components/SegmentedControl';
 import {
   AdminPalette,
+  Hairline,
   Radius,
   SemanticPalette,
   Space,
@@ -39,6 +41,12 @@ import { useTestModeStore } from '@/store/testMode';
 
 type Tab = 'config' | 'trials' | 'summary';
 type ScenarioFilter = 'ALL' | EvaluationScenario;
+
+const TAB_OPTIONS = [
+  { key: 'config', label: 'Konfigurasi' },
+  { key: 'trials', label: 'Percobaan' },
+  { key: 'summary', label: 'Ringkasan' },
+] as const;
 
 const SCENARIO_LABEL: Record<EvaluationScenario, string> = {
   REAL: 'Nyata',
@@ -114,21 +122,21 @@ export default function EvaluationScreen() {
       <StatusBar barStyle="dark-content" />
 
       <ScreenHeader
-        title="Evaluasi Biometrik"
-        subtitle="Pengujian FAR, FRR, ARR, EER & Matriks 168 Trial"
+        title="Evaluasi"
+        subtitle="FAR, FRR, ARR, EER & Matriks 168 Trial"
         right={
           activeTab === 'summary' ? (
             <TouchableOpacity
               style={[styles.exportBtn, isExporting && styles.btnDisabled]}
               onPress={handleExport}
               disabled={isExporting}
-              activeOpacity={0.8}
+              activeOpacity={0.7}
             >
               {isExporting ? (
                 <ActivityIndicator size="small" color={AdminPalette.primary} />
               ) : (
                 <>
-                  <Icon name="download" size={14} color={AdminPalette.primary} />
+                  <Icon name="download" size={15} color={AdminPalette.primary} />
                   <Text style={styles.exportBtnText}>CSV</Text>
                 </>
               )}
@@ -141,51 +149,30 @@ export default function EvaluationScreen() {
           )
         }
         bottom={
-          <View style={styles.segmentTrack}>
-            {(
-              [
-                { key: 'config', label: 'Konfigurasi' },
-                { key: 'trials', label: 'Percobaan' },
-                { key: 'summary', label: 'Ringkasan' },
-              ] as const
-            ).map((tab) => {
-              const selected = activeTab === tab.key;
-              return (
-                <TouchableOpacity
-                  key={tab.key}
-                  style={[styles.segmentItem, selected && styles.segmentActive]}
-                  onPress={() => setActiveTab(tab.key)}
-                  activeOpacity={0.8}
-                >
-                  <Text
-                    style={[
-                      styles.segmentLabel,
-                      selected && styles.segmentLabelActive,
-                    ]}
-                  >
-                    {tab.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+          <SegmentedControl
+            options={TAB_OPTIONS}
+            value={activeTab}
+            onChange={setActiveTab}
+          />
         }
       />
 
-      {/* Dry-run switch strip */}
-      <View style={[styles.switchRow, isActive && styles.switchRowActive]}>
-        <View style={styles.switchInfo}>
-          <Text style={styles.switchLabel}>Mode Pengujian (Dry-Run)</Text>
-          <Text style={styles.switchSub}>
-            Scan di kiosk mencatat trial evaluasi tanpa mengubah absensi harian.
-          </Text>
+      {/* Apple Settings style grouped toggle */}
+      <View style={styles.switchSection}>
+        <View style={[styles.switchCard, isActive && styles.switchCardActive]}>
+          <View style={styles.switchInfo}>
+            <Text style={styles.switchLabel}>Mode Pengujian (Dry-Run)</Text>
+            <Text style={styles.switchSub}>
+              Scan di Kiosk menyimpan trial tanpa mengubah absensi harian.
+            </Text>
+          </View>
+          <Switch
+            value={isActive}
+            onValueChange={toggle}
+            trackColor={{ false: AdminPalette.surfaceSubtle, true: SemanticPalette.success }}
+            thumbColor="#FFFFFF"
+          />
         </View>
-        <Switch
-          value={isActive}
-          onValueChange={toggle}
-          trackColor={{ false: AdminPalette.borderStrong, true: AdminPalette.accent }}
-          thumbColor="#FFFFFF"
-        />
       </View>
 
       {activeTab === 'config' ? <TrialConfigForm /> : null}
@@ -232,7 +219,7 @@ export default function EvaluationScreen() {
           ) : (trials ?? []).length === 0 ? (
             <EmptyState
               icon="activity"
-              title="Belum ada percobaan tercatat"
+              title="Belum Ada Percobaan"
               description="Aktifkan Mode Pengujian lalu lakukan scan di Kiosk untuk merekam trial."
             />
           ) : (
@@ -296,7 +283,7 @@ function TrialRow({
             onPress={onDelete}
             accessibilityLabel={`Hapus percobaan ${trial.id}`}
           >
-            <Icon name="trash" size={16} color={SemanticPalette.danger} />
+            <Icon name="trash" size={16} color={SemanticPalette.dangerText} />
           </TouchableOpacity>
         </View>
       </View>
@@ -327,69 +314,43 @@ const styles = StyleSheet.create({
     backgroundColor: AdminPalette.background,
   },
   exportBtn: {
-    minHeight: 40,
-    borderWidth: 1,
-    borderColor: AdminPalette.borderStrong,
-    backgroundColor: AdminPalette.surface,
-    borderRadius: Radius.sm,
-    paddingHorizontal: Space.md,
+    minHeight: 38,
+    backgroundColor: AdminPalette.primaryMuted,
+    borderRadius: Radius.pill,
+    paddingHorizontal: Space.md + 2,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
   exportBtnText: {
     color: AdminPalette.primary,
-    fontWeight: '700',
+    fontWeight: '600',
     fontSize: 13,
   },
   btnDisabled: {
-    opacity: 0.6,
+    opacity: 0.5,
   },
-  segmentTrack: {
-    flexDirection: 'row',
-    backgroundColor: AdminPalette.surfaceMuted,
-    borderRadius: Radius.sm,
-    padding: 3,
-    gap: 3,
+  switchSection: {
+    paddingHorizontal: Space.lg,
+    paddingTop: Space.md,
   },
-  segmentItem: {
-    flex: 1,
-    minHeight: 38,
-    borderRadius: Radius.sm - 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  segmentActive: {
-    backgroundColor: AdminPalette.surface,
-    borderWidth: 1,
-    borderColor: AdminPalette.border,
-  },
-  segmentLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: AdminPalette.textSecondary,
-  },
-  segmentLabelActive: {
-    color: AdminPalette.primary,
-  },
-  switchRow: {
+  switchCard: {
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: AdminPalette.surface,
+    borderRadius: Radius.lg,
     paddingHorizontal: Space.lg,
     paddingVertical: Space.md,
-    borderBottomWidth: 1,
-    borderBottomColor: AdminPalette.border,
     gap: Space.md,
   },
-  switchRowActive: {
+  switchCardActive: {
     backgroundColor: SemanticPalette.warningTint,
   },
   switchInfo: {
     flex: 1,
   },
   switchLabel: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '600',
     color: AdminPalette.text,
   },
@@ -406,28 +367,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: Space.sm,
     paddingHorizontal: Space.lg,
-    paddingVertical: Space.md,
-    backgroundColor: AdminPalette.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: AdminPalette.border,
+    paddingTop: Space.md,
+    paddingBottom: Space.xs,
   },
   filterChip: {
     paddingHorizontal: Space.md,
     minHeight: 34,
     borderRadius: Radius.pill,
-    backgroundColor: AdminPalette.surfaceMuted,
+    backgroundColor: AdminPalette.surface,
     justifyContent: 'center',
   },
   filterChipActive: {
-    backgroundColor: AdminPalette.primary,
+    backgroundColor: AdminPalette.primaryMuted,
   },
   filterChipText: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 13,
+    fontWeight: '500',
     color: AdminPalette.textSecondary,
   },
   filterChipTextActive: {
-    color: '#FFFFFF',
+    color: AdminPalette.primary,
+    fontWeight: '600',
   },
   list: {
     padding: Space.lg,
@@ -435,10 +395,8 @@ const styles = StyleSheet.create({
   },
   trialCard: {
     backgroundColor: AdminPalette.surface,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: AdminPalette.border,
-    padding: Space.md,
+    borderRadius: Radius.lg,
+    padding: Space.md + 2,
     gap: Space.sm,
   },
   trialTop: {
@@ -456,7 +414,7 @@ const styles = StyleSheet.create({
   },
   trialId: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '600',
     color: AdminPalette.primary,
   },
   trialScenario: {
@@ -474,16 +432,16 @@ const styles = StyleSheet.create({
     gap: Space.xs,
   },
   deleteBtn: {
-    width: 38,
-    height: 38,
+    width: 36,
+    height: 36,
     borderRadius: Radius.sm,
     alignItems: 'center',
     justifyContent: 'center',
   },
   trialDetails: {
     gap: 2,
-    borderTopWidth: 1,
-    borderTopColor: AdminPalette.border,
+    borderTopWidth: Hairline,
+    borderTopColor: AdminPalette.separator,
     paddingTop: Space.xs + 2,
   },
   trialMeta: {
@@ -493,7 +451,7 @@ const styles = StyleSheet.create({
   trialReason: {
     fontSize: 12,
     fontWeight: '500',
-    color: SemanticPalette.danger,
+    color: SemanticPalette.dangerText,
   },
   trialNote: {
     fontSize: 12,

@@ -102,14 +102,13 @@ export default function EmployeeDetailScreen() {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       {!employee.is_active ? (
         <View style={styles.inactiveBanner}>
-          <Icon name="alert" size={16} color={SemanticPalette.danger} />
+          <Icon name="alert" size={16} color={SemanticPalette.dangerText} />
           <Text style={styles.inactiveBannerText}>
-            Karyawan sedang berstatus nonaktif
+            Karyawan ini berstatus nonaktif
           </Text>
         </View>
       ) : null}
 
-      {/* Biometric identity overview card */}
       <Card style={styles.bioCard}>
         <View style={styles.bioHeader}>
           <View style={styles.bioAvatar}>
@@ -133,21 +132,22 @@ export default function EmployeeDetailScreen() {
         </View>
 
         <Button
-          title={employee.face_registered ? 'Perbarui Data Wajah (5 Pose)' : 'Registrasi Wajah (5 Pose)'}
+          title={
+            employee.face_registered
+              ? 'Perbarui Sampel Wajah (5 Pose)'
+              : 'Registrasi Wajah (5 Pose)'
+          }
           icon="camera"
-          variant="accent"
           onPress={() =>
             router.push(
               `/admin/employees/${employeeId}/register-face` as `/admin/employees/${string}/register-face`,
             )
           }
-          style={styles.faceButton}
         />
       </Card>
 
-      {/* Editable profile details */}
+      <Text style={styles.sectionHeader}>Informasi Profil</Text>
       <Card style={styles.formCard}>
-        <Text style={styles.sectionTitle}>Informasi Profil</Text>
         <EmployeeForm
           defaultValues={employee}
           onSubmit={(data) => updateMutation.mutate(data)}
@@ -156,7 +156,6 @@ export default function EmployeeDetailScreen() {
         />
       </Card>
 
-      {/* Account lifecycle */}
       <View style={styles.actions}>
         {employee.is_active ? (
           <Button
@@ -164,13 +163,11 @@ export default function EmployeeDetailScreen() {
             variant="secondary"
             onPress={handleDeactivate}
             loading={deactivateMutation.isPending}
-            style={styles.deactivateBorder}
           />
         ) : (
           <Button
             title="Aktifkan Kembali"
             icon="check"
-            variant="accent"
             onPress={() => reactivateMutation.mutate()}
             loading={reactivateMutation.isPending}
           />
@@ -195,17 +192,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Space.sm,
     backgroundColor: SemanticPalette.dangerTint,
-    borderColor: SemanticPalette.dangerBorder,
-    borderWidth: 1,
     borderRadius: Radius.md,
     padding: Space.md,
   },
   inactiveBannerText: {
-    color: SemanticPalette.danger,
+    color: SemanticPalette.dangerText,
     fontWeight: '600',
     fontSize: 13,
   },
   bioCard: {
+    borderRadius: Radius.lg,
     gap: Space.md,
   },
   bioHeader: {
@@ -234,22 +230,16 @@ const styles = StyleSheet.create({
     fontSize: 13,
     color: AdminPalette.textSecondary,
   },
-  faceButton: {
+  sectionHeader: {
+    ...Typography.sectionHeader,
     marginTop: Space.xs,
   },
   formCard: {
     padding: 0,
+    borderRadius: Radius.lg,
     overflow: 'hidden',
-  },
-  sectionTitle: {
-    ...Typography.sectionLabel,
-    paddingHorizontal: Space.lg,
-    paddingTop: Space.lg,
   },
   actions: {
     marginTop: Space.xs,
-  },
-  deactivateBorder: {
-    borderColor: SemanticPalette.dangerBorder,
   },
 });

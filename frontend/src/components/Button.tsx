@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ActivityIndicator,
+  Animated,
   Pressable,
   StyleSheet,
   Text,
@@ -17,7 +18,7 @@ import {
 } from '@/constants/theme';
 import { Icon, type IconName } from './Icon';
 
-type Variant = 'primary' | 'accent' | 'secondary' | 'danger' | 'ghost';
+type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
 
 interface ButtonProps extends Omit<PressableProps, 'style'> {
   title: string;
@@ -30,23 +31,12 @@ interface ButtonProps extends Omit<PressableProps, 'style'> {
 
 const VARIANT_STYLES: Record<
   Variant,
-  { background: string; text: string; border?: string }
+  { background: string; text: string }
 > = {
   primary: { background: AdminPalette.primary, text: '#FFFFFF' },
-  accent: { background: AdminPalette.accent, text: '#FFFFFF' },
-  danger: {
-    background: SemanticPalette.danger,
-    text: '#FFFFFF',
-  },
-  secondary: {
-    background: AdminPalette.surface,
-    text: AdminPalette.primary,
-    border: AdminPalette.borderStrong,
-  },
-  ghost: {
-    background: 'transparent',
-    text: AdminPalette.textSecondary,
-  },
+  secondary: { background: AdminPalette.surfaceMuted, text: AdminPalette.primary },
+  danger: { background: SemanticPalette.danger, text: '#FFFFFF' },
+  ghost: { background: 'transparent', text: AdminPalette.primary },
 };
 
 export function Button({
@@ -61,43 +51,53 @@ export function Button({
 }: ButtonProps) {
   const palette = VARIANT_STYLES[variant];
   const isDisabled = disabled || loading;
+  const [scaleAnim] = useState(() => new Animated.Value(1));
+
+  const animateTo = (toValue: number) => {
+    Animated.timing(scaleAnim, {
+      toValue,
+      duration: 110,
+      useNativeDriver: true,
+    }).start();
+  };
 
   return (
-    <Pressable
-      onPress={isDisabled ? undefined : onPress}
-      style={({ pressed }) => [
-        styles.base,
-        {
-          backgroundColor: palette.background,
-          borderColor: palette.border ?? 'transparent',
-          borderWidth: palette.border ? 1 : 0,
-          opacity: isDisabled ? 0.5 : pressed ? 0.86 : 1,
-        },
-        style,
-      ]}
-      accessibilityRole="button"
-      accessibilityState={{ disabled: isDisabled, busy: loading }}
-      {...rest}
-    >
-      {loading ? (
-        <ActivityIndicator
-          size="small"
-          color={palette.text}
-          accessibilityLabel="Memuat"
-        />
-      ) : (
-        <>
-          {icon ? <Icon name={icon} size={17} color={palette.text} /> : null}
-          <Text style={[styles.label, { color: palette.text }]}>{title}</Text>
-        </>
-      )}
-    </Pressable>
+    <Animated.View style={[{ transform: [{ scale: scaleAnim }] }, style]}>
+      <Pressable
+        onPress={isDisabled ? undefined : onPress}
+        onPressIn={() => !isDisabled && animateTo(0.98)}
+        onPressOut={() => animateTo(1)}
+        style={({ pressed }) => [
+          styles.base,
+          {
+            backgroundColor: palette.background,
+            opacity: isDisabled ? 0.45 : pressed ? 0.85 : 1,
+          },
+        ]}
+        accessibilityRole="button"
+        accessibilityState={{ disabled: isDisabled, busy: loading }}
+        {...rest}
+      >
+        {loading ? (
+          <ActivityIndicator
+            size="small"
+            color={palette.text}
+            accessibilityLabel="Memuat"
+          />
+        ) : (
+          <>
+            {icon ? <Icon name={icon} size={17} color={palette.text} /> : null}
+            <Text style={[styles.label, { color: palette.text }]}>{title}</Text>
+          </>
+        )}
+      </Pressable>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   base: {
-    minHeight: 48,
+    minHeight: 50,
     borderRadius: Radius.md,
     paddingHorizontal: Space.lg,
     paddingVertical: Space.md,
@@ -107,8 +107,8 @@ const styles = StyleSheet.create({
     gap: Space.sm,
   },
   label: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '600',
-    letterSpacing: -0.1,
+    letterSpacing: -0.2,
   },
 });

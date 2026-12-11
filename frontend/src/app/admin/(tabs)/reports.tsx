@@ -24,8 +24,10 @@ import { ErrorState } from '@/components/ErrorState';
 import { Icon } from '@/components/Icon';
 import { Loading } from '@/components/Loading';
 import { ScreenHeader } from '@/components/ScreenHeader';
+import { SegmentedControl } from '@/components/SegmentedControl';
 import {
   AdminPalette,
+  Hairline,
   Radius,
   SemanticPalette,
   Space,
@@ -37,6 +39,11 @@ import { currentMonthWIB, formatWIBClock } from '@/lib/time';
 
 type ViewMode = 'monthly' | 'history';
 type HistoryRange = 'today' | '7d' | 'month';
+
+const VIEW_OPTIONS = [
+  { key: 'monthly', label: 'Bulanan' },
+  { key: 'history', label: 'Riwayat' },
+] as const;
 
 function getWIBDateOffset(daysDelta: number): string {
   const now = new Date(Date.now() + 7 * 60 * 60 * 1000 + daysDelta * 86_400_000);
@@ -146,66 +153,35 @@ export default function ReportsScreen() {
       <StatusBar barStyle="dark-content" />
 
       <ScreenHeader
-        title="Laporan & Riwayat"
+        title="Rekap"
         subtitle={
           viewMode === 'monthly'
-            ? `Rekap kehadiran periode ${month}`
-            : `${filteredHistory.length} catatan transaksi`
+            ? `Periode ${month}`
+            : `${filteredHistory.length} catatan`
         }
         right={
           <TouchableOpacity
             style={[styles.exportBtn, isExporting && styles.btnDisabled]}
             onPress={handleExportCSV}
             disabled={isExporting}
-            activeOpacity={0.8}
+            activeOpacity={0.7}
           >
             {isExporting ? (
               <ActivityIndicator size="small" color={AdminPalette.primary} />
             ) : (
               <>
-                <Icon name="download" size={14} color={AdminPalette.primary} />
+                <Icon name="download" size={15} color={AdminPalette.primary} />
                 <Text style={styles.exportBtnText}>CSV</Text>
               </>
             )}
           </TouchableOpacity>
         }
         bottom={
-          <View style={styles.segmentTrack}>
-            <TouchableOpacity
-              style={[
-                styles.segmentItem,
-                viewMode === 'monthly' && styles.segmentActive,
-              ]}
-              onPress={() => setViewMode('monthly')}
-              activeOpacity={0.8}
-            >
-              <Text
-                style={[
-                  styles.segmentLabel,
-                  viewMode === 'monthly' && styles.segmentLabelActive,
-                ]}
-              >
-                Ringkasan Bulanan
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[
-                styles.segmentItem,
-                viewMode === 'history' && styles.segmentActive,
-              ]}
-              onPress={() => setViewMode('history')}
-              activeOpacity={0.8}
-            >
-              <Text
-                style={[
-                  styles.segmentLabel,
-                  viewMode === 'history' && styles.segmentLabelActive,
-                ]}
-              >
-                Riwayat Harian
-              </Text>
-            </TouchableOpacity>
-          </View>
+          <SegmentedControl
+            options={VIEW_OPTIONS}
+            value={viewMode}
+            onChange={setViewMode}
+          />
         }
       />
 
@@ -231,11 +207,11 @@ export default function ReportsScreen() {
         <View style={styles.historyWrap}>
           <View style={styles.historyControls}>
             <View style={styles.searchWrap}>
-              <Icon name="search" size={16} color={AdminPalette.textMuted} />
+              <Icon name="search" size={16} color={AdminPalette.textSecondary} />
               <TextInput
                 style={styles.searchInput}
-                placeholder="Filter nama karyawan…"
-                placeholderTextColor={AdminPalette.textMuted}
+                placeholder="Filter nama karyawan"
+                placeholderTextColor={AdminPalette.textSecondary}
                 value={historySearch}
                 onChangeText={setHistorySearch}
               />
@@ -280,8 +256,8 @@ export default function ReportsScreen() {
           ) : filteredHistory.length === 0 ? (
             <EmptyState
               icon="clock"
-              title="Tidak ada riwayat absensi"
-              description="Belum ada catatan absensi yang sesuai dengan rentang tanggal ini."
+              title="Tidak Ada Riwayat"
+              description="Belum ada transaksi absensi pada rentang tanggal ini."
             />
           ) : (
             <FlatList
@@ -294,7 +270,6 @@ export default function ReportsScreen() {
         </View>
       )}
 
-      {/* Employee daily breakdown modal */}
       <Modal
         visible={!!selectedEmployee}
         animationType="slide"
@@ -312,14 +287,14 @@ export default function ReportsScreen() {
               <Text style={Typography.titleMedium} numberOfLines={1}>
                 {selectedEmployee?.full_name}
               </Text>
-              <Text style={styles.modalSubtitle}>Rincian periode {month}</Text>
+              <Text style={styles.modalSubtitle}>Periode {month}</Text>
             </View>
             <TouchableOpacity
               onPress={() => setSelectedEmployee(null)}
               style={styles.closeBtn}
-              activeOpacity={0.75}
+              activeOpacity={0.7}
             >
-              <Icon name="x" size={18} color={AdminPalette.textSecondary} />
+              <Icon name="x" size={16} color={AdminPalette.textSecondary} />
             </TouchableOpacity>
           </View>
 
@@ -333,8 +308,8 @@ export default function ReportsScreen() {
               ListEmptyComponent={
                 <EmptyState
                   icon="calendar"
-                  title="Tidak ada catatan harian"
-                  description="Karyawan ini belum memiliki catatan absensi pada periode dipilih."
+                  title="Tidak Ada Catatan"
+                  description="Belum ada absensi pada periode ini."
                 />
               }
               renderItem={({ item }) => <DailyRow item={item} />}
@@ -367,13 +342,9 @@ function DailyRow({
 
       <View style={styles.dailyInfo}>
         <View style={styles.dailyTopLine}>
-          {showName ? (
-            <Text style={styles.dailyName} numberOfLines={1}>
-              {item.full_name}
-            </Text>
-          ) : (
-            <Text style={styles.dailyName}>Catatan Harian</Text>
-          )}
+          <Text style={styles.dailyName} numberOfLines={1}>
+            {showName ? item.full_name : 'Catatan Kehadiran'}
+          </Text>
           <Badge
             label={hasCheckout ? 'Lengkap' : 'Belum Pulang'}
             tone={hasCheckout ? 'success' : 'info'}
@@ -384,17 +355,17 @@ function DailyRow({
           <TimeBlock
             label="Masuk"
             value={formatWIBClock(item.check_in_at)}
-            color={SemanticPalette.success}
+            color={SemanticPalette.successText}
           />
           <TimeBlock
             label="Pulang"
             value={formatWIBClock(item.check_out_at)}
-            color={hasCheckout ? AdminPalette.primary : AdminPalette.textMuted}
+            color={hasCheckout ? AdminPalette.text : AdminPalette.textMuted}
           />
           <TimeBlock
             label="Durasi"
             value={formatDuration(item.duration_minutes)}
-            color={AdminPalette.accent}
+            color={AdminPalette.primary}
           />
         </View>
       </View>
@@ -427,76 +398,43 @@ const styles = StyleSheet.create({
     backgroundColor: AdminPalette.background,
   },
   exportBtn: {
-    minHeight: 40,
-    borderWidth: 1,
-    borderColor: AdminPalette.borderStrong,
-    backgroundColor: AdminPalette.surface,
-    borderRadius: Radius.sm,
-    paddingHorizontal: Space.md,
+    minHeight: 38,
+    backgroundColor: AdminPalette.primaryMuted,
+    borderRadius: Radius.pill,
+    paddingHorizontal: Space.md + 2,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
   exportBtnText: {
     color: AdminPalette.primary,
-    fontWeight: '700',
+    fontWeight: '600',
     fontSize: 13,
   },
   btnDisabled: {
-    opacity: 0.6,
-  },
-  segmentTrack: {
-    flexDirection: 'row',
-    backgroundColor: AdminPalette.surfaceMuted,
-    borderRadius: Radius.sm,
-    padding: 3,
-    gap: 3,
-  },
-  segmentItem: {
-    flex: 1,
-    minHeight: 38,
-    borderRadius: Radius.sm - 2,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  segmentActive: {
-    backgroundColor: AdminPalette.surface,
-    borderWidth: 1,
-    borderColor: AdminPalette.border,
-  },
-  segmentLabel: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: AdminPalette.textSecondary,
-  },
-  segmentLabelActive: {
-    color: AdminPalette.primary,
+    opacity: 0.5,
   },
   historyWrap: {
     flex: 1,
   },
   historyControls: {
-    backgroundColor: AdminPalette.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: AdminPalette.border,
     paddingHorizontal: Space.lg,
-    paddingVertical: Space.md,
+    paddingTop: Space.md,
+    paddingBottom: Space.sm,
     gap: Space.sm,
   },
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Space.sm,
-    backgroundColor: AdminPalette.background,
-    borderWidth: 1,
-    borderColor: AdminPalette.border,
-    borderRadius: Radius.md,
+    backgroundColor: AdminPalette.surfaceSubtle,
+    borderRadius: Radius.sm,
     paddingHorizontal: Space.md,
-    minHeight: 42,
+    minHeight: 40,
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
+    fontSize: 15,
     color: AdminPalette.text,
   },
   rangeRow: {
@@ -507,20 +445,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: Space.md,
     minHeight: 34,
     borderRadius: Radius.pill,
-    backgroundColor: AdminPalette.surfaceMuted,
+    backgroundColor: AdminPalette.surface,
     justifyContent: 'center',
     alignItems: 'center',
   },
   rangeChipActive: {
-    backgroundColor: AdminPalette.primary,
+    backgroundColor: AdminPalette.primaryMuted,
   },
   rangeLabel: {
-    fontSize: 12,
-    fontWeight: '600',
+    fontSize: 13,
+    fontWeight: '500',
     color: AdminPalette.textSecondary,
   },
   rangeLabelActive: {
-    color: '#FFFFFF',
+    color: AdminPalette.primary,
+    fontWeight: '600',
   },
   modal: {
     flex: 1,
@@ -533,21 +472,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: Space.lg,
     paddingBottom: Space.md,
     backgroundColor: AdminPalette.surface,
-    borderBottomWidth: 1,
-    borderBottomColor: AdminPalette.border,
+    borderBottomWidth: Hairline,
+    borderBottomColor: AdminPalette.separator,
   },
   modalTitleGroup: {
     flex: 1,
     gap: 2,
   },
   modalSubtitle: {
-    fontSize: 12,
+    fontSize: 13,
     color: AdminPalette.textSecondary,
   },
   closeBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: Radius.pill,
+    width: 32,
+    height: 32,
+    borderRadius: 16,
     backgroundColor: AdminPalette.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
@@ -560,10 +499,8 @@ const styles = StyleSheet.create({
   dailyRow: {
     flexDirection: 'row',
     backgroundColor: AdminPalette.surface,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: AdminPalette.border,
-    padding: Space.md,
+    borderRadius: Radius.lg,
+    padding: Space.md + 2,
     gap: Space.md,
   },
   dailyDate: {
@@ -577,11 +514,11 @@ const styles = StyleSheet.create({
   dailyDateText: {
     fontSize: 18,
     fontWeight: '700',
-    color: AdminPalette.primary,
+    color: AdminPalette.text,
   },
   dailyMonthText: {
-    fontSize: 10,
-    fontWeight: '600',
+    fontSize: 11,
+    fontWeight: '500',
     color: AdminPalette.textSecondary,
   },
   dailyInfo: {
@@ -596,7 +533,7 @@ const styles = StyleSheet.create({
   },
   dailyName: {
     flex: 1,
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: '600',
     color: AdminPalette.text,
   },
@@ -605,7 +542,7 @@ const styles = StyleSheet.create({
     gap: Space.lg,
   },
   chip: {
-    gap: 1,
+    gap: 2,
   },
   chipLabel: {
     fontSize: 11,
@@ -613,6 +550,6 @@ const styles = StyleSheet.create({
   },
   chipValue: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '600',
   },
 });

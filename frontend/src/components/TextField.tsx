@@ -14,7 +14,14 @@ interface TextFieldProps extends TextInputProps {
   error?: string;
 }
 
-export function TextField({ label, error, style, onFocus, onBlur, ...rest }: TextFieldProps) {
+export function TextField({
+  label,
+  error,
+  style,
+  onFocus,
+  onBlur,
+  ...rest
+}: TextFieldProps) {
   const [focused, setFocused] = useState(false);
   const hasError = Boolean(error);
 
@@ -56,31 +63,32 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 13,
-    fontWeight: '600',
-    color: AdminPalette.text,
+    fontWeight: '500',
+    color: AdminPalette.textSecondary,
     marginBottom: 6,
   },
   input: {
     minHeight: 48,
     borderWidth: 1,
-    borderColor: AdminPalette.borderStrong,
-    borderRadius: Radius.md,
-    paddingHorizontal: Space.md,
+    borderColor: AdminPalette.separator,
+    borderRadius: Radius.sm,
+    paddingHorizontal: Space.md + 2,
     paddingVertical: Space.md,
-    fontSize: 15,
+    fontSize: 16,
     color: AdminPalette.text,
-    backgroundColor: AdminPalette.surface,
+    backgroundColor: AdminPalette.surfaceMuted,
   },
   inputFocused: {
     borderColor: AdminPalette.primary,
+    backgroundColor: AdminPalette.surface,
   },
   inputError: {
     borderColor: SemanticPalette.danger,
   },
   errorText: {
-    marginTop: 4,
+    marginTop: 5,
     fontSize: 12,
     fontWeight: '500',
-    color: SemanticPalette.danger,
+    color: SemanticPalette.dangerText,
   },
 });

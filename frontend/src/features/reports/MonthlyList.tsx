@@ -5,8 +5,8 @@ import { EmptyState } from '@/components/EmptyState';
 import { Icon } from '@/components/Icon';
 import {
   AdminPalette,
+  Hairline,
   Radius,
-  SemanticPalette,
   Space,
   Typography,
 } from '@/constants/theme';
@@ -28,8 +28,8 @@ export function MonthlyList({ data, onSelectEmployee }: MonthlyListProps) {
     return (
       <EmptyState
         icon="calendar"
-        title="Tidak ada catatan kehadiran"
-        description="Belum ada transaksi absensi yang tercatat pada bulan ini."
+        title="Tidak Ada Catatan Kehadiran"
+        description="Belum ada transaksi absensi pada bulan ini."
       />
     );
   }
@@ -38,134 +38,126 @@ export function MonthlyList({ data, onSelectEmployee }: MonthlyListProps) {
     <FlatList
       data={data}
       keyExtractor={(item) => String(item.employee_id)}
-      contentContainerStyle={styles.list}
-      ItemSeparatorComponent={() => <View style={styles.separator} />}
-      renderItem={({ item }) => (
-        <TouchableOpacity
-          style={styles.card}
-          onPress={() => onSelectEmployee(item)}
-          activeOpacity={0.75}
-          accessibilityRole="button"
-        >
-          <View style={styles.row}>
-            <View style={styles.avatar}>
-              <Text style={styles.avatarText}>
-                {item.full_name.charAt(0).toUpperCase()}
-              </Text>
-            </View>
-
-            <View style={styles.info}>
-              <Text style={styles.name} numberOfLines={1}>
-                {item.full_name}
-              </Text>
-              <View style={styles.stats}>
-                <StatPill
-                  label="Hadir"
-                  value={`${item.days_present} hr`}
-                  color={SemanticPalette.success}
-                />
-                <StatPill
-                  label="Pulang"
-                  value={`${item.days_with_checkout} hr`}
-                  color={AdminPalette.primary}
-                />
-                <StatPill
-                  label="Durasi"
-                  value={formatDuration(item.total_work_minutes)}
-                  color={AdminPalette.accent}
-                />
-              </View>
-            </View>
-
-            <Icon name="chevronRight" size={18} color={AdminPalette.textMuted} />
-          </View>
-        </TouchableOpacity>
+      contentContainerStyle={styles.listContent}
+      ItemSeparatorComponent={() => (
+        <View style={styles.separatorTrack}>
+          <View style={styles.separatorLine} />
+        </View>
       )}
+      renderItem={({ item, index }) => {
+        const isFirst = index === 0;
+        const isLast = index === data.length - 1;
+        return (
+          <View
+            style={[
+              styles.rowContainer,
+              isFirst && styles.rowFirst,
+              isLast && styles.rowLast,
+            ]}
+          >
+            <TouchableOpacity
+              style={styles.row}
+              onPress={() => onSelectEmployee(item)}
+              activeOpacity={0.7}
+              accessibilityRole="button"
+            >
+              <View style={styles.avatar}>
+                <Text style={styles.avatarText}>
+                  {item.full_name.charAt(0).toUpperCase()}
+                </Text>
+              </View>
+
+              <View style={styles.info}>
+                <Text style={styles.name} numberOfLines={1}>
+                  {item.full_name}
+                </Text>
+                <Text style={[styles.subline, Typography.tabular]}>
+                  {item.days_present} hari masuk · {item.days_with_checkout} pulang
+                </Text>
+              </View>
+
+              <View style={styles.trailing}>
+                <Text style={[styles.duration, Typography.tabular]}>
+                  {formatDuration(item.total_work_minutes)}
+                </Text>
+                <Icon name="chevronRight" size={16} color={AdminPalette.textMuted} />
+              </View>
+            </TouchableOpacity>
+          </View>
+        );
+      }}
     />
   );
 }
 
-function StatPill({
-  label,
-  value,
-  color,
-}: {
-  label: string;
-  value: string;
-  color: string;
-}) {
-  return (
-    <View style={styles.statPill}>
-      <Text style={styles.statLabel}>{label}</Text>
-      <Text style={[styles.statValue, Typography.tabular, { color }]}>
-        {value}
-      </Text>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
-  list: {
-    padding: Space.lg,
+  listContent: {
+    paddingHorizontal: Space.lg,
+    paddingTop: Space.md,
     paddingBottom: Space.xxl,
   },
-  separator: {
-    height: Space.sm + 2,
-  },
-  card: {
+  rowContainer: {
     backgroundColor: AdminPalette.surface,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: AdminPalette.border,
-    padding: Space.md + 2,
+    overflow: 'hidden',
+  },
+  rowFirst: {
+    borderTopLeftRadius: Radius.lg,
+    borderTopRightRadius: Radius.lg,
+  },
+  rowLast: {
+    borderBottomLeftRadius: Radius.lg,
+    borderBottomRightRadius: Radius.lg,
+  },
+  separatorTrack: {
+    backgroundColor: AdminPalette.surface,
+  },
+  separatorLine: {
+    height: Hairline,
+    backgroundColor: AdminPalette.separator,
+    marginLeft: 68,
   },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 62,
+    paddingHorizontal: Space.lg,
+    paddingVertical: Space.md,
     gap: Space.md,
   },
   avatar: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     backgroundColor: AdminPalette.primaryMuted,
     justifyContent: 'center',
     alignItems: 'center',
   },
   avatarText: {
     fontSize: 16,
-    fontWeight: '700',
+    fontWeight: '600',
     color: AdminPalette.primary,
   },
   info: {
     flex: 1,
-    gap: 6,
+    gap: 2,
   },
   name: {
     fontSize: 15,
     fontWeight: '600',
     color: AdminPalette.text,
   },
-  stats: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Space.xs + 2,
-  },
-  statPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: AdminPalette.surfaceMuted,
-    borderRadius: Radius.sm,
-    paddingHorizontal: Space.sm,
-    paddingVertical: 3,
-  },
-  statLabel: {
-    fontSize: 11,
+  subline: {
+    fontSize: 13,
     color: AdminPalette.textSecondary,
   },
-  statValue: {
-    fontSize: 12,
-    fontWeight: '700',
+  trailing: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Space.xs,
+  },
+  duration: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: AdminPalette.primary,
   },
 });

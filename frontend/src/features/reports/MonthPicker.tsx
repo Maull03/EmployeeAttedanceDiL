@@ -40,7 +40,7 @@ export function MonthPicker({ value, onChange }: MonthPickerProps) {
       <TouchableOpacity
         style={styles.arrow}
         onPress={() => onChange(addMonth(value, -1))}
-        activeOpacity={0.7}
+        activeOpacity={0.65}
         accessibilityRole="button"
         accessibilityLabel="Bulan sebelumnya"
       >
@@ -50,10 +50,10 @@ export function MonthPicker({ value, onChange }: MonthPickerProps) {
       <Text style={styles.label}>{formatMonthLabel(value)}</Text>
 
       <TouchableOpacity
-        style={[styles.arrow, isCurrentMonth && styles.arrowDisabled]}
+        style={styles.arrow}
         onPress={() => !isCurrentMonth && onChange(addMonth(value, 1))}
         disabled={isCurrentMonth}
-        activeOpacity={0.7}
+        activeOpacity={0.65}
         accessibilityRole="button"
         accessibilityLabel="Bulan berikutnya"
       >
@@ -73,28 +73,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: AdminPalette.surface,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: AdminPalette.border,
-    padding: Space.xs,
+    borderRadius: Radius.lg,
+    paddingHorizontal: Space.xs,
+    paddingVertical: Space.xs,
     marginHorizontal: Space.lg,
     marginTop: Space.md,
   },
   arrow: {
     width: 44,
     height: 44,
-    borderRadius: Radius.sm,
-    backgroundColor: AdminPalette.primaryMuted,
+    borderRadius: Radius.md,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  arrowDisabled: {
-    backgroundColor: AdminPalette.surfaceMuted,
-  },
   label: {
-    fontSize: 15,
-    fontWeight: '700',
+    fontSize: 16,
+    fontWeight: '600',
     color: AdminPalette.text,
     textAlign: 'center',
+    letterSpacing: -0.2,
   },
 });

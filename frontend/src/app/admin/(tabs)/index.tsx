@@ -15,12 +15,12 @@ import { getEmployees } from '@/api/employees';
 import { getHealth } from '@/api/health';
 import { Badge } from '@/components/Badge';
 import { Card } from '@/components/Card';
-import { EmptyState } from '@/components/EmptyState';
 import { Icon } from '@/components/Icon';
 import { Loading } from '@/components/Loading';
 import { ScreenHeader } from '@/components/ScreenHeader';
 import {
   AdminPalette,
+  Hairline,
   Radius,
   SemanticPalette,
   Space,
@@ -94,22 +94,22 @@ export default function AdminDashboardScreen() {
       <StatusBar barStyle="dark-content" />
 
       <ScreenHeader
-        title="Ringkasan Operasional"
-        subtitle="Pantauan kehadiran dan kesiapan sistem"
+        title="Ringkasan"
+        subtitle="Operasional hari ini"
         right={
           <TouchableOpacity
-            style={styles.kioskChip}
+            style={styles.kioskAction}
             onPress={() => router.replace('/')}
-            activeOpacity={0.75}
+            activeOpacity={0.7}
           >
-            <Icon name="scan" size={14} color={AdminPalette.primary} />
-            <Text style={styles.kioskChipText}>Kiosk</Text>
+            <Icon name="scan" size={16} color={AdminPalette.primary} />
+            <Text style={styles.kioskActionText}>Kiosk</Text>
           </TouchableOpacity>
         }
       />
 
       {isLoading ? (
-        <Loading text="Memuat ringkasan operasional…" />
+        <Loading text="Memuat ringkasan…" />
       ) : (
         <ScrollView
           contentContainerStyle={styles.content}
@@ -121,54 +121,38 @@ export default function AdminDashboardScreen() {
             />
           }
         >
-          {/* Test mode alert */}
           {testMode ? (
             <TouchableOpacity
               style={styles.alertBanner}
               onPress={() => router.push('/admin/(tabs)/evaluation')}
               activeOpacity={0.8}
             >
-              <Icon name="alert" size={18} color={SemanticPalette.warning} />
+              <Icon name="alert" size={18} color={SemanticPalette.warningText} />
               <View style={styles.alertCopy}>
                 <Text style={styles.alertTitle}>Mode Pengujian Biometrik Aktif</Text>
                 <Text style={styles.alertSub}>
-                  {testConfig.scenario} · {testConfig.variant} (dry_run tidak mencatat absensi)
+                  {testConfig.scenario} · {testConfig.variant} (dry_run)
                 </Text>
               </View>
-              <Icon name="chevronRight" size={16} color={SemanticPalette.warning} />
+              <Icon name="chevronRight" size={16} color={SemanticPalette.warningText} />
             </TouchableOpacity>
           ) : null}
 
-          {/* Server & AI operational health */}
-          <Card style={styles.cardSpacing}>
-            <View style={styles.cardHeaderRow}>
-              <Text style={Typography.sectionLabel}>Status Sistem</Text>
+          {/* Apple Health inspired summary hero */}
+          <Text style={styles.sectionTitle}>Kehadiran Hari Ini</Text>
+          <Card variant="elevated" style={styles.healthCard}>
+            <View style={styles.healthTop}>
+              <View>
+                <Text style={styles.heroLabel}>Karyawan Hadir (WIB)</Text>
+                <Text style={[styles.heroFigure, Typography.tabular]}>
+                  {checkedInRows.length}
+                  <Text style={styles.heroTotal}> / {totalActive}</Text>
+                </Text>
+              </View>
               <Badge
-                label={
-                  allModelsOk
-                    ? 'Siap Verifikasi'
-                    : serverOk
-                      ? 'Model Belum Lengkap'
-                      : 'Terputus'
-                }
-                tone={allModelsOk ? 'success' : serverOk ? 'warning' : 'danger'}
+                label={`${Math.round(attendanceRatio * 100)}%`}
+                tone={attendanceRatio > 0 ? 'info' : 'neutral'}
               />
-            </View>
-
-            <View style={styles.modelRow}>
-              <ModelIndicator label="YOLOv8" ready={!!health?.models.yolo} />
-              <ModelIndicator label="FaceLandmarker" ready={!!health?.models.landmarks} />
-              <ModelIndicator label="FaceNet 512d" ready={!!health?.models.facenet} />
-            </View>
-          </Card>
-
-          {/* Today attendance progress */}
-          <Card style={styles.cardSpacing}>
-            <View style={styles.cardHeaderRow}>
-              <Text style={Typography.sectionLabel}>Kehadiran Hari Ini (WIB)</Text>
-              <Text style={[styles.ratioText, Typography.tabular]}>
-                {checkedInRows.length} / {totalActive}
-              </Text>
             </View>
 
             <View style={styles.progressTrack}>
@@ -180,116 +164,96 @@ export default function AdminDashboardScreen() {
               />
             </View>
 
-            <View style={styles.metricsSplit}>
-              <MetricTile
-                label="Sudah Masuk"
-                value={checkedInRows.length}
-                tone={SemanticPalette.success}
-              />
-              <View style={styles.metricDivider} />
-              <MetricTile
-                label="Masih Bertugas"
-                value={pendingOutCount}
-                tone={AdminPalette.primary}
-              />
-              <View style={styles.metricDivider} />
-              <MetricTile
-                label="Sudah Pulang"
-                value={checkedOutRows.length}
-                tone={AdminPalette.accent}
-              />
-              <View style={styles.metricDivider} />
-              <MetricTile
-                label="Belum Masuk"
-                value={notPresentCount}
-                tone={AdminPalette.textSecondary}
-              />
+            <View style={styles.inlineMetrics}>
+              <InlineStat label="Bertugas" value={pendingOutCount} />
+              <InlineStat label="Pulang" value={checkedOutRows.length} />
+              <InlineStat label="Belum Masuk" value={notPresentCount} />
             </View>
           </Card>
 
-          {/* Employee biometric readiness */}
-          <Card style={styles.cardSpacing}>
-            <View style={styles.cardHeaderRow}>
-              <Text style={Typography.sectionLabel}>Direktori & Biometrik</Text>
-              <TouchableOpacity
-                onPress={() => router.push('/admin/(tabs)/employees')}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.inlineLink}>Kelola</Text>
-              </TouchableOpacity>
-            </View>
+          {/* Apple Settings style grouped rows for Directory & System */}
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionTitle}>Kesiapan Operasional</Text>
+            <TouchableOpacity
+              onPress={() => router.push('/admin/(tabs)/employees')}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.linkText}>Kelola</Text>
+            </TouchableOpacity>
+          </View>
+          <View style={styles.groupedSection}>
+            <GroupedRow
+              label="Karyawan Aktif"
+              value={String(totalActive)}
+              onPress={() => router.push('/admin/(tabs)/employees')}
+            />
+            <View style={styles.insetDivider} />
+            <GroupedRow
+              label="Wajah Terdaftar"
+              value={`${registeredFaceCount} karyawan`}
+              valueColor={SemanticPalette.successText}
+              onPress={() => router.push('/admin/(tabs)/employees')}
+            />
+            <View style={styles.insetDivider} />
+            <GroupedRow
+              label="Belum Registrasi Wajah"
+              value={String(missingFaceCount)}
+              valueColor={
+                missingFaceCount > 0
+                  ? SemanticPalette.warningText
+                  : AdminPalette.textSecondary
+              }
+              onPress={() => router.push('/admin/(tabs)/employees')}
+            />
+            <View style={styles.insetDivider} />
+            <GroupedRow
+              label="Pipeline AI Server"
+              value={
+                allModelsOk
+                  ? '3/3 Aktif'
+                  : serverOk
+                    ? 'Sebagian'
+                    : 'Offline'
+              }
+              valueColor={
+                allModelsOk
+                  ? SemanticPalette.successText
+                  : serverOk
+                    ? SemanticPalette.warningText
+                    : SemanticPalette.dangerText
+              }
+              onPress={() => router.push('/admin/(tabs)/settings')}
+            />
+          </View>
 
-            <View style={styles.empRow}>
-              <View style={styles.empStat}>
-                <Text style={[styles.empValue, Typography.tabular]}>{totalActive}</Text>
-                <Text style={styles.empLabel}>Karyawan Aktif</Text>
-              </View>
-              <View style={styles.empStat}>
-                <Text
-                  style={[
-                    styles.empValue,
-                    Typography.tabular,
-                    { color: SemanticPalette.success },
-                  ]}
-                >
-                  {registeredFaceCount}
+          {/* Recent today activity */}
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionTitle}>Aktivitas Hari Ini</Text>
+            <TouchableOpacity
+              onPress={() => router.push('/admin/(tabs)/reports')}
+              activeOpacity={0.7}
+            >
+              <Text style={styles.linkText}>Rekap</Text>
+            </TouchableOpacity>
+          </View>
+
+          {recentActivity.length === 0 ? (
+            <View style={styles.groupedSection}>
+              <View style={styles.emptyRow}>
+                <Text style={styles.emptyTitle}>Belum ada transaksi absensi hari ini</Text>
+                <Text style={styles.emptyDesc}>
+                  Aktivitas check-in dan check-out karyawan akan muncul secara otomatis.
                 </Text>
-                <Text style={styles.empLabel}>Wajah Terdaftar</Text>
-              </View>
-              <View style={styles.empStat}>
-                <Text
-                  style={[
-                    styles.empValue,
-                    Typography.tabular,
-                    {
-                      color:
-                        missingFaceCount > 0
-                          ? SemanticPalette.warning
-                          : AdminPalette.textSecondary,
-                    },
-                  ]}
-                >
-                  {missingFaceCount}
-                </Text>
-                <Text style={styles.empLabel}>Perlu Registrasi</Text>
               </View>
             </View>
-          </Card>
-
-          {/* Today attendance activity */}
-          <View style={styles.sectionBlock}>
-            <View style={styles.sectionHeaderRow}>
-              <Text style={Typography.sectionLabel}>Aktivitas Hari Ini</Text>
-              <TouchableOpacity
-                onPress={() => router.push('/admin/(tabs)/reports')}
-                activeOpacity={0.7}
-              >
-                <Text style={styles.inlineLink}>Lihat Rekap</Text>
-              </TouchableOpacity>
-            </View>
-
-            {recentActivity.length === 0 ? (
-              <Card>
-                <View style={styles.emptyActivity}>
-                  <EmptyState
-                    icon="clock"
-                    title="Belum ada aktivitas absensi hari ini"
-                    description="Catatan masuk dan pulang karyawan hari ini akan muncul di sini."
-                  />
-                </View>
-              </Card>
-            ) : (
-              <Card style={styles.activityCard}>
-                {recentActivity.map((item, idx) => {
-                  const hasOut = item.check_out_at !== null;
-                  return (
-                    <View
-                      key={item.employee_id}
-                      style={[
-                        styles.activityRow,
-                        idx > 0 && styles.activityRowBorder,
-                      ]}
-                    >
+          ) : (
+            <View style={styles.groupedSection}>
+              {recentActivity.map((item, idx) => {
+                const hasOut = item.check_out_at !== null;
+                return (
+                  <View key={item.employee_id}>
+                    {idx > 0 ? <View style={styles.activityDivider} /> : null}
+                    <View style={styles.activityRow}>
                       <View style={styles.activityAvatar}>
                         <Text style={styles.activityAvatarText}>
                           {item.full_name.charAt(0).toUpperCase()}
@@ -311,7 +275,7 @@ export default function AdminDashboardScreen() {
                           style={[
                             styles.timeSub,
                             Typography.tabular,
-                            hasOut && { color: AdminPalette.accent },
+                            hasOut && { color: AdminPalette.primary },
                           ]}
                         >
                           {hasOut
@@ -320,49 +284,51 @@ export default function AdminDashboardScreen() {
                         </Text>
                       </View>
                     </View>
-                  );
-                })}
-              </Card>
-            )}
-          </View>
+                  </View>
+                );
+              })}
+            </View>
+          )}
         </ScrollView>
       )}
     </View>
   );
 }
 
-function ModelIndicator({ label, ready }: { label: string; ready: boolean }) {
+function InlineStat({ label, value }: { label: string; value: number }) {
   return (
-    <View style={styles.modelChip}>
-      <View
-        style={[
-          styles.modelDot,
-          { backgroundColor: ready ? SemanticPalette.success : SemanticPalette.danger },
-        ]}
-      />
-      <Text style={styles.modelLabel}>{label}</Text>
+    <View style={styles.inlineStat}>
+      <Text style={[styles.inlineValue, Typography.tabular]}>{value}</Text>
+      <Text style={styles.inlineLabel}>{label}</Text>
     </View>
   );
 }
 
-function MetricTile({
+function GroupedRow({
   label,
   value,
-  tone,
+  valueColor = AdminPalette.textSecondary,
+  onPress,
 }: {
   label: string;
-  value: number;
-  tone: string;
+  value: string;
+  valueColor?: string;
+  onPress: () => void;
 }) {
   return (
-    <View style={styles.metricTile}>
-      <Text style={[styles.metricValue, Typography.tabular, { color: tone }]}>
-        {value}
-      </Text>
-      <Text style={styles.metricLabel} numberOfLines={2}>
-        {label}
-      </Text>
-    </View>
+    <TouchableOpacity
+      style={styles.groupedRow}
+      onPress={onPress}
+      activeOpacity={0.7}
+    >
+      <Text style={styles.groupedLabel}>{label}</Text>
+      <View style={styles.groupedRight}>
+        <Text style={[styles.groupedValue, Typography.tabular, { color: valueColor }]}>
+          {value}
+        </Text>
+        <Icon name="chevronRight" size={16} color={AdminPalette.textMuted} />
+      </View>
+    </TouchableOpacity>
   );
 }
 
@@ -371,24 +337,23 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: AdminPalette.background,
   },
-  kioskChip: {
+  kioskAction: {
     minHeight: 38,
     paddingHorizontal: Space.md,
     borderRadius: Radius.pill,
     backgroundColor: AdminPalette.primaryMuted,
-    borderWidth: 1,
-    borderColor: AdminPalette.border,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
   },
-  kioskChipText: {
+  kioskActionText: {
     fontSize: 13,
     fontWeight: '600',
     color: AdminPalette.primary,
   },
   content: {
-    padding: Space.lg,
+    paddingHorizontal: Space.lg,
+    paddingTop: Space.md,
     paddingBottom: Space.xxl,
   },
   alertBanner: {
@@ -396,141 +361,151 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Space.md,
     backgroundColor: SemanticPalette.warningTint,
-    borderWidth: 1,
-    borderColor: SemanticPalette.warningBorder,
     borderRadius: Radius.md,
     padding: Space.md,
-    marginBottom: Space.md,
+    marginBottom: Space.lg,
   },
   alertCopy: {
     flex: 1,
   },
   alertTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: SemanticPalette.warning,
+    fontSize: 14,
+    fontWeight: '600',
+    color: SemanticPalette.warningText,
   },
   alertSub: {
     fontSize: 12,
     color: AdminPalette.textSecondary,
-    marginTop: 2,
+    marginTop: 1,
   },
-  cardSpacing: {
-    marginBottom: Space.md,
-  },
-  cardHeaderRow: {
+  sectionHeaderRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: Space.md,
+    marginTop: Space.lg,
+    marginBottom: Space.sm,
   },
-  modelRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Space.sm,
+  sectionTitle: {
+    ...Typography.sectionHeader,
+    marginBottom: Space.sm,
   },
-  modelChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: AdminPalette.surfaceMuted,
-    borderRadius: Radius.sm,
-    paddingHorizontal: Space.md,
-    paddingVertical: 6,
-  },
-  modelDot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-  },
-  modelLabel: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: AdminPalette.text,
-  },
-  ratioText: {
-    fontSize: 15,
-    fontWeight: '700',
+  linkText: {
+    fontSize: 14,
+    fontWeight: '500',
     color: AdminPalette.primary,
+    marginBottom: Space.sm,
+  },
+  healthCard: {
+    borderRadius: Radius.lg,
+    gap: Space.md,
+  },
+  healthTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+  },
+  heroLabel: {
+    fontSize: 13,
+    fontWeight: '500',
+    color: AdminPalette.textSecondary,
+    marginBottom: 2,
+  },
+  heroFigure: {
+    fontSize: 32,
+    fontWeight: '700',
+    color: AdminPalette.text,
+    letterSpacing: -0.5,
+  },
+  heroTotal: {
+    fontSize: 20,
+    fontWeight: '500',
+    color: AdminPalette.textSecondary,
   },
   progressTrack: {
     height: 6,
     backgroundColor: AdminPalette.surfaceMuted,
     borderRadius: 3,
     overflow: 'hidden',
-    marginBottom: Space.md,
   },
   progressFill: {
     height: '100%',
-    backgroundColor: AdminPalette.accent,
+    backgroundColor: AdminPalette.primary,
     borderRadius: 3,
   },
-  metricsSplit: {
+  inlineMetrics: {
     flexDirection: 'row',
-    alignItems: 'stretch',
+    justifyContent: 'space-between',
+    borderTopWidth: Hairline,
+    borderTopColor: AdminPalette.separator,
+    paddingTop: Space.md,
   },
-  metricTile: {
+  inlineStat: {
     flex: 1,
     alignItems: 'center',
-    paddingVertical: Space.xs,
   },
-  metricDivider: {
-    width: 1,
-    backgroundColor: AdminPalette.border,
-  },
-  metricValue: {
-    fontSize: 20,
-    fontWeight: '700',
-    marginBottom: 2,
-  },
-  metricLabel: {
-    fontSize: 11,
-    color: AdminPalette.textSecondary,
-    textAlign: 'center',
-  },
-  inlineLink: {
-    fontSize: 13,
+  inlineValue: {
+    fontSize: 18,
     fontWeight: '600',
-    color: AdminPalette.accent,
-  },
-  empRow: {
-    flexDirection: 'row',
-    gap: Space.md,
-  },
-  empStat: {
-    flex: 1,
-    backgroundColor: AdminPalette.surfaceMuted,
-    borderRadius: Radius.sm,
-    padding: Space.md,
-    alignItems: 'center',
-  },
-  empValue: {
-    fontSize: 20,
-    fontWeight: '700',
     color: AdminPalette.text,
-    marginBottom: 2,
   },
-  empLabel: {
-    fontSize: 11,
-    fontWeight: '500',
+  inlineLabel: {
+    fontSize: 12,
     color: AdminPalette.textSecondary,
-    textAlign: 'center',
+    marginTop: 2,
   },
-  sectionBlock: {
-    marginTop: Space.xs,
+  groupedSection: {
+    backgroundColor: AdminPalette.surface,
+    borderRadius: Radius.lg,
+    overflow: 'hidden',
   },
-  sectionHeaderRow: {
+  groupedRow: {
+    minHeight: 50,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: Space.sm,
+    paddingHorizontal: Space.lg,
+    paddingVertical: Space.md,
   },
-  emptyActivity: {
-    minHeight: 160,
+  groupedLabel: {
+    fontSize: 15,
+    fontWeight: '400',
+    color: AdminPalette.text,
   },
-  activityCard: {
-    padding: 0,
-    overflow: 'hidden',
+  groupedRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Space.sm,
+  },
+  groupedValue: {
+    fontSize: 15,
+    fontWeight: '500',
+  },
+  insetDivider: {
+    height: Hairline,
+    backgroundColor: AdminPalette.separator,
+    marginLeft: Space.lg,
+  },
+  emptyRow: {
+    padding: Space.lg,
+    alignItems: 'center',
+    gap: 4,
+  },
+  emptyTitle: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: AdminPalette.text,
+    textAlign: 'center',
+  },
+  emptyDesc: {
+    fontSize: 13,
+    color: AdminPalette.textSecondary,
+    textAlign: 'center',
+    lineHeight: 18,
+  },
+  activityDivider: {
+    height: Hairline,
+    backgroundColor: AdminPalette.separator,
+    marginLeft: 68,
   },
   activityRow: {
     flexDirection: 'row',
@@ -539,45 +514,42 @@ const styles = StyleSheet.create({
     paddingVertical: Space.md,
     gap: Space.md,
   },
-  activityRowBorder: {
-    borderTopWidth: 1,
-    borderTopColor: AdminPalette.border,
-  },
   activityAvatar: {
     width: 38,
     height: 38,
     borderRadius: 19,
-    backgroundColor: AdminPalette.primaryMuted,
+    backgroundColor: AdminPalette.surfaceMuted,
     alignItems: 'center',
     justifyContent: 'center',
   },
   activityAvatarText: {
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '600',
     color: AdminPalette.primary,
   },
   activityInfo: {
     flex: 1,
   },
   activityName: {
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 15,
+    fontWeight: '500',
     color: AdminPalette.text,
   },
   activityMeta: {
-    fontSize: 12,
+    fontSize: 13,
     color: AdminPalette.textSecondary,
   },
   activityTimes: {
     alignItems: 'flex-end',
   },
   timeLine: {
-    fontSize: 13,
+    fontSize: 14,
     fontWeight: '600',
     color: AdminPalette.text,
   },
   timeSub: {
     fontSize: 12,
     color: AdminPalette.textSecondary,
+    marginTop: 1,
   },
 });

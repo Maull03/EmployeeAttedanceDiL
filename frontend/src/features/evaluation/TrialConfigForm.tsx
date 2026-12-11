@@ -39,15 +39,15 @@ const VARIANT_LABEL: Record<EvaluationVariant, string> = {
   REPEAT_2: 'Percobaan 2',
   '4R': 'Foto 4R',
   A4: 'Foto A4',
-  PHOTO: 'Foto di Layar',
-  VIDEO: 'Video di Layar',
+  PHOTO: 'Foto Layar',
+  VIDEO: 'Video Layar',
 };
 const LIGHTING_LABEL: Record<EvaluationLighting, string> = {
   BRIGHT: 'Terang',
   DIM: 'Redup',
 };
 const FORCE_KIND_LABEL: Record<string, string> = {
-  '': 'Acak (Server)',
+  '': 'Acak',
   blink: 'Kedip Mata',
   turn: 'Toleh Kepala',
 };
@@ -69,8 +69,9 @@ export function TrialConfigForm() {
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+      <Text style={styles.groupTitle}>Parameter Eksperimen</Text>
       <Card style={styles.groupCard}>
-        <FieldLabel>Skenario Pengujian</FieldLabel>
+        <FieldLabel>Skenario</FieldLabel>
         <OptionRow>
           {SCENARIOS.map((s) => (
             <ChipButton
@@ -106,7 +107,7 @@ export function TrialConfigForm() {
           ))}
         </OptionRow>
 
-        <FieldLabel>Jarak Pengujian</FieldLabel>
+        <FieldLabel>Jarak Kamera</FieldLabel>
         <OptionRow>
           {DISTANCES.map((d) => (
             <ChipButton
@@ -131,6 +132,7 @@ export function TrialConfigForm() {
         </OptionRow>
       </Card>
 
+      <Text style={styles.groupTitle}>Subjek & Catatan</Text>
       <Card style={styles.groupCard}>
         <FieldLabel>Subjek Karyawan</FieldLabel>
         <OptionRow>
@@ -147,12 +149,12 @@ export function TrialConfigForm() {
           ) : null}
         </OptionRow>
 
-        <FieldLabel>Catatan Lapangan (Opsional)</FieldLabel>
+        <FieldLabel>Catatan Tambahan (Opsional)</FieldLabel>
         <TextInput
           style={styles.noteInput}
           value={config.note}
           onChangeText={(t) => setConfig({ note: t })}
-          placeholder="Contoh: pencahayaan ruangan sisi jendela…"
+          placeholder="Contoh: pencahayaan ruangan sisi jendela"
           placeholderTextColor={AdminPalette.textMuted}
           multiline
           numberOfLines={2}
@@ -183,7 +185,7 @@ function ChipButton({
     <TouchableOpacity
       style={[styles.chip, active && styles.chipActive]}
       onPress={onPress}
-      activeOpacity={0.75}
+      activeOpacity={0.7}
     >
       <Text style={[styles.chipText, active && styles.chipTextActive]}>
         {label}
@@ -196,15 +198,23 @@ const styles = StyleSheet.create({
   scroll: { flex: 1 },
   content: {
     padding: Space.lg,
-    gap: Space.md,
+    gap: Space.sm,
     paddingBottom: Space.xxl,
   },
+  groupTitle: {
+    ...Typography.sectionHeader,
+    marginTop: Space.xs,
+  },
   groupCard: {
+    borderRadius: Radius.lg,
     gap: Space.xs,
+    marginBottom: Space.sm,
   },
   fieldLabel: {
-    ...Typography.sectionLabel,
-    marginTop: Space.md,
+    fontSize: 13,
+    fontWeight: '500',
+    color: AdminPalette.textSecondary,
+    marginTop: Space.sm,
     marginBottom: 4,
   },
   optionRow: {
@@ -213,39 +223,35 @@ const styles = StyleSheet.create({
     gap: Space.sm,
   },
   chip: {
-    minHeight: 38,
+    minHeight: 36,
     paddingHorizontal: Space.md,
     paddingVertical: Space.xs + 2,
     borderRadius: Radius.sm,
-    borderWidth: 1,
-    borderColor: AdminPalette.borderStrong,
-    backgroundColor: AdminPalette.background,
+    backgroundColor: AdminPalette.surfaceMuted,
     justifyContent: 'center',
   },
   chipActive: {
-    borderColor: AdminPalette.primary,
-    backgroundColor: AdminPalette.primary,
+    backgroundColor: AdminPalette.primaryMuted,
   },
   chipText: {
     fontSize: 13,
     color: AdminPalette.textSecondary,
-    fontWeight: '600',
+    fontWeight: '500',
   },
   chipTextActive: {
-    color: '#FFFFFF',
+    color: AdminPalette.primary,
+    fontWeight: '600',
   },
   noEmp: {
     fontSize: 13,
     color: AdminPalette.textMuted,
   },
   noteInput: {
-    borderWidth: 1,
-    borderColor: AdminPalette.borderStrong,
-    borderRadius: Radius.md,
+    borderRadius: Radius.sm,
     padding: Space.md,
-    fontSize: 14,
+    fontSize: 15,
     color: AdminPalette.text,
-    backgroundColor: AdminPalette.background,
+    backgroundColor: AdminPalette.surfaceMuted,
     minHeight: 68,
     textAlignVertical: 'top',
   },

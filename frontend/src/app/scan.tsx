@@ -13,7 +13,8 @@ import type { CameraView as CameraViewType } from 'expo-camera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon } from '@/components/Icon';
-import { KioskPalette, Radius, Space } from '@/constants/theme';
+import { SurfaceMaterial } from '@/components/SurfaceMaterial';
+import { Hairline, KioskPalette, Radius, Space } from '@/constants/theme';
 import { useScanMachine } from '@/features/attendance/useScanMachine';
 import { CameraFrame } from '@/features/attendance/CameraFrame';
 import { Countdown } from '@/features/attendance/Countdown';
@@ -50,14 +51,14 @@ export default function ScanScreen() {
             Kamera depan digunakan untuk verifikasi wajah dan active liveness saat absensi.
           </Text>
           <TouchableOpacity
-            style={styles.primaryButton}
+            style={styles.primaryButtonFull}
             onPress={requestPermission}
             activeOpacity={0.85}
           >
             <Text style={styles.primaryButtonText}>Izinkan Kamera</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.ghostButton} onPress={() => router.back()}>
-            <Text style={styles.ghostButtonText}>Kembali ke Beranda</Text>
+            <Text style={styles.ghostButtonText}>Kembali</Text>
           </TouchableOpacity>
         </View>
       </View>
@@ -81,7 +82,7 @@ export default function ScanScreen() {
         style={[
           styles.idleContainer,
           {
-            paddingTop: Math.max(insets.top, 16) + Space.sm,
+            paddingTop: Math.max(insets.top, 14) + Space.sm,
             paddingBottom: Math.max(insets.bottom, 16) + Space.lg,
           },
         ]}
@@ -89,14 +90,13 @@ export default function ScanScreen() {
         <StatusBar barStyle="light-content" />
 
         <View style={styles.topRow}>
-          <TouchableOpacity
-            style={styles.backPill}
-            onPress={() => router.back()}
-            activeOpacity={0.75}
-          >
-            <Icon name="arrowLeft" size={16} color={KioskPalette.text} />
-            <Text style={styles.backPillText}>Kembali</Text>
+          <TouchableOpacity onPress={() => router.back()} activeOpacity={0.75}>
+            <SurfaceMaterial scheme="dark" style={styles.backPill}>
+              <Icon name="arrowLeft" size={15} color={KioskPalette.text} />
+              <Text style={styles.backPillText}>Kembali</Text>
+            </SurfaceMaterial>
           </TouchableOpacity>
+
           <View style={styles.modeTag}>
             <Text style={styles.modeTagText}>{modeLabel}</Text>
           </View>
@@ -113,7 +113,7 @@ export default function ScanScreen() {
 
           {machine.errorMessage ? (
             <View style={styles.errorBox}>
-              <Icon name="alert" size={18} color="#EAA3A3" />
+              <Icon name="alert" size={18} color={KioskPalette.danger} />
               <Text style={styles.errorText}>{machine.errorMessage}</Text>
             </View>
           ) : null}
@@ -143,7 +143,7 @@ export default function ScanScreen() {
           </Text>
           <Text style={styles.statusSub}>
             {isUploading
-              ? 'Server sedang memeriksa active liveness dan mencocokkan wajah…'
+              ? 'Server sedang memeriksa active liveness dan mencocokkan identitas wajah…'
               : 'Meminta tantangan liveness sekali pakai dari server…'}
           </Text>
         </View>
@@ -168,7 +168,7 @@ export default function ScanScreen() {
       <StatusBar barStyle="light-content" />
 
       <View style={styles.scanHeader}>
-        <View style={styles.livePill}>
+        <SurfaceMaterial scheme="dark" style={styles.livePill}>
           <View
             style={[
               styles.liveDot,
@@ -176,18 +176,16 @@ export default function ScanScreen() {
             ]}
           />
           <Text style={styles.liveText}>
-            {isPreparing ? 'BERSIAP' : 'MEREKAM'}
+            {isPreparing ? 'Bersiap' : 'Merekam'}
           </Text>
-        </View>
+        </SurfaceMaterial>
 
         {isRecording ? (
-          <TouchableOpacity
-            style={styles.cancelButton}
-            onPress={machine.cancel}
-            activeOpacity={0.75}
-          >
-            <Icon name="x" size={14} color={KioskPalette.textSecondary} />
-            <Text style={styles.cancelText}>Batalkan</Text>
+          <TouchableOpacity onPress={machine.cancel} activeOpacity={0.75}>
+            <SurfaceMaterial scheme="dark" style={styles.cancelButton}>
+              <Icon name="x" size={14} color={KioskPalette.textSecondary} />
+              <Text style={styles.cancelText}>Batalkan</Text>
+            </SurfaceMaterial>
           </TouchableOpacity>
         ) : null}
       </View>
@@ -226,9 +224,7 @@ const styles = StyleSheet.create({
   permCard: {
     width: '100%',
     backgroundColor: KioskPalette.surface,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    borderColor: KioskPalette.border,
+    borderRadius: Radius.xl,
     padding: Space.xl,
     alignItems: 'center',
     gap: Space.md,
@@ -238,13 +234,11 @@ const styles = StyleSheet.create({
     height: 52,
     borderRadius: Radius.md,
     backgroundColor: KioskPalette.surfaceElevated,
-    borderWidth: 1,
-    borderColor: KioskPalette.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
   permTitle: {
-    fontSize: 19,
+    fontSize: 20,
     fontWeight: '700',
     color: KioskPalette.text,
     textAlign: 'center',
@@ -254,21 +248,11 @@ const styles = StyleSheet.create({
     color: KioskPalette.textSecondary,
     textAlign: 'center',
     lineHeight: 20,
-    marginBottom: Space.sm,
-  },
-  primaryButton: {
-    width: '100%',
-    minHeight: 50,
-    borderRadius: Radius.md,
-    backgroundColor: KioskPalette.accent,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Space.sm,
+    marginBottom: Space.xs,
   },
   primaryButtonFull: {
     width: '100%',
-    minHeight: 56,
+    minHeight: 54,
     borderRadius: Radius.md,
     backgroundColor: KioskPalette.accent,
     flexDirection: 'row',
@@ -278,7 +262,7 @@ const styles = StyleSheet.create({
   },
   primaryButtonText: {
     color: KioskPalette.accentInk,
-    fontWeight: '700',
+    fontWeight: '600',
     fontSize: 16,
   },
   ghostButton: {
@@ -303,15 +287,15 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
   },
   backPill: {
-    minHeight: 44,
-    paddingHorizontal: Space.md,
+    minHeight: 40,
+    paddingHorizontal: Space.md + 2,
     borderRadius: Radius.pill,
-    backgroundColor: KioskPalette.surface,
-    borderWidth: 1,
-    borderColor: KioskPalette.border,
+    borderWidth: Hairline,
+    borderColor: KioskPalette.borderStrong,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    overflow: 'hidden',
   },
   backPillText: {
     color: KioskPalette.text,
@@ -322,36 +306,30 @@ const styles = StyleSheet.create({
     paddingHorizontal: Space.md,
     paddingVertical: 6,
     borderRadius: Radius.pill,
-    backgroundColor: KioskPalette.surfaceElevated,
-    borderWidth: 1,
-    borderColor: KioskPalette.accent,
+    backgroundColor: KioskPalette.surface,
   },
   modeTagText: {
     color: KioskPalette.accent,
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: 13,
+    fontWeight: '600',
   },
   readyCard: {
     backgroundColor: KioskPalette.surface,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    borderColor: KioskPalette.border,
+    borderRadius: Radius.xl,
     padding: Space.xl,
     alignItems: 'center',
     gap: Space.md,
   },
   readyBadge: {
-    width: 64,
-    height: 64,
-    borderRadius: Radius.md,
+    width: 60,
+    height: 60,
+    borderRadius: Radius.lg,
     backgroundColor: KioskPalette.surfaceElevated,
-    borderWidth: 1,
-    borderColor: KioskPalette.borderStrong,
     alignItems: 'center',
     justifyContent: 'center',
   },
   readyTitle: {
-    fontSize: 20,
+    fontSize: 21,
     fontWeight: '700',
     color: KioskPalette.text,
     textAlign: 'center',
@@ -368,24 +346,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: Space.sm,
     backgroundColor: KioskPalette.dangerTint,
-    borderColor: KioskPalette.danger,
-    borderWidth: 1,
-    borderRadius: Radius.sm,
+    borderRadius: Radius.md,
     padding: Space.md,
     marginTop: Space.xs,
   },
   errorText: {
     flex: 1,
-    color: '#F3B7B7',
+    color: '#FF9E99',
     fontSize: 13,
     lineHeight: 18,
   },
   processingCard: {
     width: '100%',
     backgroundColor: KioskPalette.surface,
-    borderRadius: Radius.lg,
-    borderWidth: 1,
-    borderColor: KioskPalette.border,
+    borderRadius: Radius.xl,
     padding: Space.xl,
     alignItems: 'center',
     gap: Space.md,
@@ -393,7 +367,7 @@ const styles = StyleSheet.create({
   statusText: {
     color: KioskPalette.text,
     fontSize: 18,
-    fontWeight: '700',
+    fontWeight: '600',
     textAlign: 'center',
   },
   statusSub: {
@@ -413,18 +387,18 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    minHeight: 44,
+    minHeight: 42,
   },
   livePill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Space.sm,
-    paddingHorizontal: Space.md,
-    paddingVertical: 6,
+    paddingHorizontal: Space.md + 2,
+    paddingVertical: 7,
     borderRadius: Radius.pill,
-    backgroundColor: KioskPalette.surface,
-    borderWidth: 1,
-    borderColor: KioskPalette.border,
+    borderWidth: Hairline,
+    borderColor: KioskPalette.borderStrong,
+    overflow: 'hidden',
   },
   liveDot: {
     width: 8,
@@ -439,20 +413,19 @@ const styles = StyleSheet.create({
   },
   liveText: {
     color: KioskPalette.text,
-    fontSize: 12,
-    fontWeight: '700',
-    letterSpacing: 0.6,
+    fontSize: 13,
+    fontWeight: '600',
   },
   cancelButton: {
-    minHeight: 40,
-    paddingHorizontal: Space.md,
+    minHeight: 38,
+    paddingHorizontal: Space.md + 2,
     borderRadius: Radius.pill,
-    backgroundColor: KioskPalette.surface,
-    borderWidth: 1,
-    borderColor: KioskPalette.border,
+    borderWidth: Hairline,
+    borderColor: KioskPalette.borderStrong,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    overflow: 'hidden',
   },
   cancelText: {
     color: KioskPalette.textSecondary,
@@ -461,19 +434,17 @@ const styles = StyleSheet.create({
   },
   instructionBox: {
     backgroundColor: KioskPalette.surface,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: KioskPalette.accent,
+    borderRadius: Radius.lg,
     paddingHorizontal: Space.lg,
     paddingVertical: Space.md,
     alignSelf: 'stretch',
   },
   instructionText: {
     fontSize: 32,
-    fontWeight: '800',
+    fontWeight: '700',
     color: KioskPalette.text,
     textAlign: 'center',
-    letterSpacing: 0.3,
-    lineHeight: 40,
+    letterSpacing: -0.2,
+    lineHeight: 38,
   },
 });
