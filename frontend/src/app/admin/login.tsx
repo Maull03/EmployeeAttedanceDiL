@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import {
   View,
   Text,
@@ -10,6 +11,7 @@ import {
   ScrollView,
   Modal,
   Alert,
+  StatusBar,
 } from 'react-native';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -21,6 +23,7 @@ import { useQueryClient } from '@tanstack/react-query';
 
 import { login } from '@/api/auth';
 import { getHealth } from '@/api/health';
+import { Palette, Radii, Shadows } from '@/constants/theme';
 import { getErrorMessage } from '@/lib/errors';
 import { useAuthStore } from '@/store/auth';
 import { useSettingsStore } from '@/store/settings';
@@ -32,12 +35,18 @@ const schema = z.object({
 
 type FormValues = z.infer<typeof schema>;
 
+type ConnStatus = {
+  ok: boolean;
+  text: string;
+};
+
 export default function AdminLoginScreen() {
   const queryClient = useQueryClient();
   const [serverError, setServerError] = useState<string | null>(null);
   const [configOpen, setConfigOpen] = useState(false);
   const [testingConn, setTestingConn] = useState(false);
-  const [connResult, setConnResult] = useState<string | null>(null);
+  const [connResult, setConnResult] = useState<ConnStatus | null>(null);
+  const [focusedField, setFocusedField] = useState<string | null>(null);
   const setToken = useAuthStore((s) => s.setToken);
   const { baseUrl, deviceKey, setBaseUrl, setDeviceKey, resetSettings } =
     useSettingsStore();
@@ -65,11 +74,15 @@ export default function AdminLoginScreen() {
       await setDeviceKey(cleanKey);
       queryClient.invalidateQueries({ queryKey: ['health'] });
       const res = await getHealth();
-      setConnResult(
-        `✅ Terhubung (${res.status}) · YOLO:${res.models.yolo ? '✔' : '✗'} · FaceNet:${res.models.facenet ? '✔' : '✗'}`,
-      );
+      setConnResult({
+        ok: true,
+        text: `Terhubung (${res.status}) · YOLO: ${res.models.yolo ? 'Aktif' : 'Nonaktif'} · FaceNet: ${res.models.facenet ? 'Aktif' : 'Nonaktif'}`,
+      });
     } catch (err: unknown) {
-      setConnResult(`❌ Gagal: ${getErrorMessage(err)}`);
+      setConnResult({
+        ok: false,
+        text: `Gagal: ${getErrorMessage(err)}`,
+      });
     } finally {
       setTestingConn(false);
     }
@@ -81,7 +94,10 @@ export default function AdminLoginScreen() {
     setUrlInput(latest.baseUrl);
     setKeyInput(latest.deviceKey);
     queryClient.invalidateQueries({ queryKey: ['health'] });
-    setConnResult('Pengaturan dikembalikan ke default (.env).');
+    setConnResult({
+      ok: true,
+      text: 'Pengaturan dikembalikan ke default (.env).',
+    });
   };
 
   const {
@@ -119,91 +135,124 @@ export default function AdminLoginScreen() {
       style={styles.flex}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
+      <StatusBar barStyle="dark-content" />
+      <View style={styles.bgDecorTop} pointerEvents="none" />
+
       <ScrollView
         contentContainerStyle={styles.container}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        {/* Logo / nama app */}
-        <View style={styles.header}>
-          <Text style={styles.appIcon}>📋</Text>
-          <Text style={styles.appName}>DiL Attendance</Text>
-          <Text style={styles.subtitle}>Panel Admin</Text>
-        </View>
-
-        {/* Error banner */}
-        {serverError ? (
-          <View style={styles.errorBanner}>
-            <Text style={styles.errorText}>{serverError}</Text>
+        <View style={styles.innerWrap}>
+          {/* Logo / nama app */}
+          <View style={styles.header}>
+            <View style={styles.logoBadge}>
+              <Ionicons name="shield-checkmark" size={30} color="#FFFFFF" />
+            </View>
+            <Text style={styles.appName}>DiL Attendance</Text>
+            <View style={styles.subtitlePill}>
+              <Text style={styles.subtitle}>Panel Admin</Text>
+            </View>
           </View>
-        ) : null}
 
-        {/* Form */}
-        <View style={styles.form}>
-          {/* Username */}
-          <Text style={styles.label}>Username</Text>
-          <Controller
-            control={control}
-            name="username"
-            render={({ field: { onChange, onBlur, value } }) => (
-              <TextInput
-                style={[styles.input, errors.username && styles.inputError]}
-                placeholder="Masukkan username"
-                autoCapitalize="none"
-                autoCorrect={false}
-                value={value}
-                onBlur={onBlur}
-                onChangeText={onChange}
-                editable={!isSubmitting}
-              />
-            )}
-          />
-          {errors.username ? (
-            <Text style={styles.fieldError}>{errors.username.message}</Text>
+          {/* Error banner */}
+          {serverError ? (
+            <View style={styles.errorBanner}>
+              <Ionicons name="alert-circle" size={18} color={Palette.danger} />
+              <Text style={styles.errorText}>{serverError}</Text>
+            </View>
           ) : null}
 
-          {/* Password */}
-          <Text style={[styles.label, styles.labelGap]}>Password</Text>
-          <Controller
-            control={control}
-            name="password"
-            render={({ field: { onChange, onBlur, value } }) => (
-              <TextInput
-                style={[styles.input, errors.password && styles.inputError]}
-                placeholder="Masukkan password"
-                secureTextEntry
-                value={value}
-                onBlur={onBlur}
-                onChangeText={onChange}
-                editable={!isSubmitting}
-              />
-            )}
-          />
-          {errors.password ? (
-            <Text style={styles.fieldError}>{errors.password.message}</Text>
-          ) : null}
+          {/* Form */}
+          <View style={styles.form}>
+            {/* Username */}
+            <Text style={styles.label}>Username</Text>
+            <Controller
+              control={control}
+              name="username"
+              render={({ field: { onChange, onBlur, value } }) => (
+                <TextInput
+                  style={[
+                    styles.input,
+                    focusedField === 'username' && styles.inputFocused,
+                    errors.username && styles.inputError,
+                  ]}
+                  placeholder="Masukkan username"
+                  placeholderTextColor={Palette.textSubtle}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  value={value}
+                  onFocus={() => setFocusedField('username')}
+                  onBlur={() => {
+                    setFocusedField(null);
+                    onBlur();
+                  }}
+                  onChangeText={onChange}
+                  editable={!isSubmitting}
+                />
+              )}
+            />
+            {errors.username ? (
+              <Text style={styles.fieldError}>{errors.username.message}</Text>
+            ) : null}
 
-          {/* Submit */}
+            {/* Password */}
+            <Text style={[styles.label, styles.labelGap]}>Password</Text>
+            <Controller
+              control={control}
+              name="password"
+              render={({ field: { onChange, onBlur, value } }) => (
+                <TextInput
+                  style={[
+                    styles.input,
+                    focusedField === 'password' && styles.inputFocused,
+                    errors.password && styles.inputError,
+                  ]}
+                  placeholder="Masukkan password"
+                  placeholderTextColor={Palette.textSubtle}
+                  secureTextEntry
+                  value={value}
+                  onFocus={() => setFocusedField('password')}
+                  onBlur={() => {
+                    setFocusedField(null);
+                    onBlur();
+                  }}
+                  onChangeText={onChange}
+                  editable={!isSubmitting}
+                />
+              )}
+            />
+            {errors.password ? (
+              <Text style={styles.fieldError}>{errors.password.message}</Text>
+            ) : null}
+
+            {/* Submit */}
+            <TouchableOpacity
+              style={[styles.button, isSubmitting && styles.buttonDisabled]}
+              onPress={() => handleSubmit(onSubmit)()}
+              disabled={isSubmitting}
+              activeOpacity={0.85}
+            >
+              {isSubmitting ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <View style={styles.btnContent}>
+                  <Ionicons name="log-in-outline" size={20} color="#FFFFFF" />
+                  <Text style={styles.buttonText}>Masuk</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          </View>
+
           <TouchableOpacity
-            style={[styles.button, isSubmitting && styles.buttonDisabled]}
-            onPress={() => handleSubmit(onSubmit)()}
-            disabled={isSubmitting}
-            activeOpacity={0.8}
+            style={styles.configLink}
+            onPress={openConfig}
+            activeOpacity={0.75}
           >
-            {isSubmitting ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={styles.buttonText}>Masuk</Text>
-            )}
+            <Ionicons name="settings-outline" size={16} color={Palette.primary} />
+            <Text style={styles.configLinkText}>Pengaturan URL Server & Tes Koneksi</Text>
           </TouchableOpacity>
         </View>
-
-        <TouchableOpacity
-          style={styles.configLink}
-          onPress={openConfig}
-          activeOpacity={0.75}
-        >
-          <Text style={styles.configLinkText}>⚙ Pengaturan URL Server & Tes Koneksi</Text>
-        </TouchableOpacity>
       </ScrollView>
 
       <Modal
@@ -214,14 +263,22 @@ export default function AdminLoginScreen() {
       >
         <View style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Konfigurasi Server</Text>
+            <View style={styles.modalHeaderRow}>
+              <View style={styles.modalIconWrap}>
+                <Ionicons name="server-outline" size={20} color={Palette.primary} />
+              </View>
+              <Text style={styles.modalTitle}>Konfigurasi Server</Text>
+            </View>
 
             <Text style={styles.label}>URL Server API</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, focusedField === 'url' && styles.inputFocused]}
               value={urlInput}
               onChangeText={setUrlInput}
+              onFocus={() => setFocusedField('url')}
+              onBlur={() => setFocusedField(null)}
               placeholder="http://192.168.1.2:8000/api/v1"
+              placeholderTextColor={Palette.textSubtle}
               autoCapitalize="none"
               autoCorrect={false}
               keyboardType="url"
@@ -229,22 +286,45 @@ export default function AdminLoginScreen() {
 
             <Text style={[styles.label, styles.labelGap]}>Device Key</Text>
             <TextInput
-              style={styles.input}
+              style={[styles.input, focusedField === 'key' && styles.inputFocused]}
               value={keyInput}
               onChangeText={setKeyInput}
+              onFocus={() => setFocusedField('key')}
+              onBlur={() => setFocusedField(null)}
               placeholder="device-key"
+              placeholderTextColor={Palette.textSubtle}
               autoCapitalize="none"
               autoCorrect={false}
             />
 
             {connResult ? (
-              <Text style={styles.connResultText}>{connResult}</Text>
+              <View
+                style={[
+                  styles.connResultBox,
+                  connResult.ok ? styles.connOkBox : styles.connFailBox,
+                ]}
+              >
+                <Ionicons
+                  name={connResult.ok ? 'checkmark-circle' : 'close-circle'}
+                  size={18}
+                  color={connResult.ok ? Palette.success : Palette.danger}
+                />
+                <Text
+                  style={[
+                    styles.connResultText,
+                    { color: connResult.ok ? Palette.success : Palette.danger },
+                  ]}
+                >
+                  {connResult.text}
+                </Text>
+              </View>
             ) : null}
 
             <TouchableOpacity
               style={[styles.button, testingConn && styles.buttonDisabled]}
               onPress={handleSaveAndTest}
               disabled={testingConn}
+              activeOpacity={0.85}
             >
               {testingConn ? (
                 <ActivityIndicator color="#fff" />
@@ -272,58 +352,88 @@ export default function AdminLoginScreen() {
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1, backgroundColor: '#f5f6fa' },
+  flex: { flex: 1, backgroundColor: Palette.canvas },
+  bgDecorTop: {
+    position: 'absolute',
+    top: -150,
+    left: -90,
+    width: 320,
+    height: 320,
+    borderRadius: 160,
+    backgroundColor: 'rgba(10, 102, 255, 0.06)',
+  },
   container: {
     flexGrow: 1,
     justifyContent: 'center',
     padding: 24,
   },
+  innerWrap: {
+    width: '100%',
+    maxWidth: 420,
+    alignSelf: 'center',
+  },
   header: {
     alignItems: 'center',
-    marginBottom: 36,
+    marginBottom: 28,
   },
-  appIcon: {
-    fontSize: 56,
-    marginBottom: 8,
+  logoBadge: {
+    width: 64,
+    height: 64,
+    borderRadius: 20,
+    backgroundColor: Palette.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+    ...Shadows.primaryButton,
   },
   appName: {
-    fontSize: 28,
-    fontWeight: '700',
-    color: '#1a1a2e',
-    letterSpacing: 0.5,
+    fontSize: 26,
+    fontWeight: '800',
+    color: Palette.textPrimary,
+    letterSpacing: -0.4,
+  },
+  subtitlePill: {
+    marginTop: 8,
+    backgroundColor: Palette.primarySoft,
+    paddingHorizontal: 14,
+    paddingVertical: 5,
+    borderRadius: Radii.pill,
   },
   subtitle: {
-    fontSize: 14,
-    color: '#6b7280',
-    marginTop: 4,
+    fontSize: 12,
+    fontWeight: '700',
+    color: Palette.primary,
   },
   errorBanner: {
-    backgroundColor: '#fef2f2',
-    borderColor: '#fca5a5',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: Palette.dangerSoft,
+    borderColor: Palette.dangerBorder,
     borderWidth: 1,
-    borderRadius: 8,
+    borderRadius: Radii.md,
     padding: 12,
     marginBottom: 16,
   },
   errorText: {
-    color: '#dc2626',
-    fontSize: 14,
-    textAlign: 'center',
+    color: Palette.danger,
+    fontSize: 13,
+    fontWeight: '600',
+    flexShrink: 1,
   },
   form: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
+    backgroundColor: Palette.surface,
+    borderRadius: Radii.xl,
     padding: 24,
-    shadowColor: '#000',
-    shadowOpacity: 0.07,
-    shadowOffset: { width: 0, height: 2 },
-    shadowRadius: 8,
-    elevation: 3,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    ...Shadows.elevated,
   },
   label: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
-    color: '#374151',
+    color: Palette.textSecondary,
     marginBottom: 6,
   },
   labelGap: {
@@ -331,28 +441,42 @@ const styles = StyleSheet.create({
   },
   input: {
     borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 10,
+    borderColor: Palette.borderStrong,
+    borderRadius: Radii.md,
     paddingHorizontal: 14,
     paddingVertical: 12,
-    fontSize: 16,
-    color: '#111827',
-    backgroundColor: '#f9fafb',
+    fontSize: 15,
+    color: Palette.textPrimary,
+    backgroundColor: Palette.surfaceMuted,
+  },
+  inputFocused: {
+    borderColor: Palette.primary,
+    borderWidth: 1.5,
+    backgroundColor: Palette.surface,
   },
   inputError: {
-    borderColor: '#ef4444',
+    borderColor: Palette.danger,
+    backgroundColor: '#FFF5F5',
   },
   fieldError: {
-    color: '#ef4444',
+    color: Palette.danger,
     fontSize: 12,
+    fontWeight: '500',
     marginTop: 4,
   },
   button: {
-    backgroundColor: '#2563eb',
-    borderRadius: 10,
-    paddingVertical: 14,
+    backgroundColor: Palette.primary,
+    borderRadius: Radii.md,
+    paddingVertical: 15,
     alignItems: 'center',
+    justifyContent: 'center',
     marginTop: 24,
+    ...Shadows.primaryButton,
+  },
+  btnContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   buttonDisabled: {
     opacity: 0.6,
@@ -363,56 +487,98 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   configLink: {
-    marginTop: 20,
+    marginTop: 18,
+    alignSelf: 'center',
+    flexDirection: 'row',
     alignItems: 'center',
-    padding: 8,
+    gap: 7,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: Radii.pill,
+    backgroundColor: Palette.glassLight,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    ...Shadows.card,
   },
   configLinkText: {
-    color: '#2563eb',
+    color: Palette.primary,
     fontSize: 13,
     fontWeight: '600',
   },
   modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.45)',
+    backgroundColor: 'rgba(15, 23, 42, 0.48)',
     justifyContent: 'center',
     padding: 20,
   },
   modalCard: {
-    backgroundColor: '#fff',
-    borderRadius: 16,
-    padding: 20,
+    width: '100%',
+    maxWidth: 440,
+    alignSelf: 'center',
+    backgroundColor: Palette.glassLightStrong,
+    borderRadius: Radii.xxl,
+    padding: 24,
+    borderWidth: 1,
+    borderColor: Palette.glassLightBorder,
+    ...Shadows.elevated,
+  },
+  modalHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 18,
+  },
+  modalIconWrap: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: Palette.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   modalTitle: {
     fontSize: 18,
-    fontWeight: '700',
-    color: '#111827',
-    marginBottom: 14,
+    fontWeight: '800',
+    color: Palette.textPrimary,
+  },
+  connResultBox: {
+    marginTop: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    padding: 12,
+    borderRadius: Radii.md,
+    borderWidth: 1,
+  },
+  connOkBox: {
+    backgroundColor: Palette.successSoft,
+    borderColor: Palette.successBorder,
+  },
+  connFailBox: {
+    backgroundColor: Palette.dangerSoft,
+    borderColor: Palette.dangerBorder,
   },
   connResultText: {
-    marginTop: 12,
     fontSize: 13,
-    color: '#374151',
-    backgroundColor: '#f3f4f6',
-    padding: 10,
-    borderRadius: 8,
+    fontWeight: '600',
+    flex: 1,
   },
   modalActions: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    marginTop: 14,
+    marginTop: 16,
   },
   modalSecondaryBtn: {
     paddingVertical: 8,
     paddingHorizontal: 10,
   },
   modalSecondaryText: {
-    color: '#2563eb',
+    color: Palette.primary,
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   modalCloseText: {
-    color: '#6b7280',
+    color: Palette.textMuted,
     fontSize: 13,
     fontWeight: '600',
   },

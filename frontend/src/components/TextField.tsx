@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   StyleSheet,
   Text,
@@ -6,13 +6,22 @@ import {
   View,
   type TextInputProps,
 } from 'react-native';
+import { Palette, Radii } from '@/constants/theme';
 
 interface TextFieldProps extends TextInputProps {
   label: string;
   error?: string;
 }
 
-export function TextField({ label, error, style, ...rest }: TextFieldProps) {
+export function TextField({
+  label,
+  error,
+  style,
+  onFocus,
+  onBlur,
+  ...rest
+}: TextFieldProps) {
+  const [focused, setFocused] = useState(false);
   const hasError = Boolean(error);
 
   return (
@@ -21,12 +30,21 @@ export function TextField({ label, error, style, ...rest }: TextFieldProps) {
       <TextInput
         style={[
           styles.input,
+          focused && styles.inputFocused,
           hasError && styles.inputError,
           style,
         ]}
-        placeholderTextColor="#9CA3AF"
+        placeholderTextColor={Palette.textSubtle}
         accessibilityLabel={label}
         accessibilityHint={error}
+        onFocus={(e) => {
+          setFocused(true);
+          onFocus?.(e);
+        }}
+        onBlur={(e) => {
+          setFocused(false);
+          onBlur?.(e);
+        }}
         {...rest}
       />
       {hasError && (
@@ -40,31 +58,38 @@ export function TextField({ label, error, style, ...rest }: TextFieldProps) {
 
 const styles = StyleSheet.create({
   container: {
-    marginBottom: 12,
+    marginBottom: 14,
   },
   label: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: '#374151',
+    fontSize: 13,
+    fontWeight: '600',
+    color: Palette.textSecondary,
     marginBottom: 6,
   },
   input: {
     minHeight: 48,
     borderWidth: 1,
-    borderColor: '#D1D5DB',
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 16,
-    color: '#111827',
-    backgroundColor: '#FFFFFF',
+    borderColor: Palette.borderStrong,
+    borderRadius: Radii.md,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    fontSize: 15,
+    color: Palette.textPrimary,
+    backgroundColor: Palette.surfaceMuted,
+  },
+  inputFocused: {
+    borderColor: Palette.primary,
+    borderWidth: 1.5,
+    backgroundColor: Palette.surface,
   },
   inputError: {
-    borderColor: '#DC2626',
+    borderColor: Palette.danger,
+    backgroundColor: '#FFF5F5',
   },
   errorText: {
-    marginTop: 4,
+    marginTop: 5,
     fontSize: 12,
-    color: '#DC2626',
+    color: Palette.danger,
+    fontWeight: '500',
   },
 });

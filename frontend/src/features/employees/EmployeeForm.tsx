@@ -6,10 +6,12 @@ import {
   ActivityIndicator,
   ScrollView,
 } from 'react-native';
+import { useState } from 'react';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import type { Employee } from '@/api/types';
+import { Palette, Radii, Shadows } from '@/constants/theme';
 
 const schema = z.object({
   employee_code: z.string().min(1, 'Kode karyawan wajib diisi'),
@@ -32,6 +34,7 @@ export function EmployeeForm({
   loading = false,
   isEdit = false,
 }: EmployeeFormProps) {
+  const [focusedField, setFocusedField] = useState<string | null>(null);
   const {
     control,
     handleSubmit,
@@ -57,11 +60,21 @@ export function EmployeeForm({
         name="employee_code"
         render={({ field: { onChange, onBlur, value } }) => (
           <TextInput
-            style={[styles.input, errors.employee_code && styles.inputError]}
+            style={[
+              styles.input,
+              isEdit && styles.inputDisabled,
+              focusedField === 'employee_code' && styles.inputFocused,
+              errors.employee_code && styles.inputError,
+            ]}
             placeholder="Contoh: EMP001"
+            placeholderTextColor={Palette.textSubtle}
             autoCapitalize="characters"
             value={value}
-            onBlur={onBlur}
+            onFocus={() => setFocusedField('employee_code')}
+            onBlur={() => {
+              setFocusedField(null);
+              onBlur();
+            }}
             onChangeText={onChange}
             editable={!loading && !isEdit}
           />
@@ -78,10 +91,19 @@ export function EmployeeForm({
         name="full_name"
         render={({ field: { onChange, onBlur, value } }) => (
           <TextInput
-            style={[styles.input, errors.full_name && styles.inputError]}
+            style={[
+              styles.input,
+              focusedField === 'full_name' && styles.inputFocused,
+              errors.full_name && styles.inputError,
+            ]}
             placeholder="Nama lengkap karyawan"
+            placeholderTextColor={Palette.textSubtle}
             value={value}
-            onBlur={onBlur}
+            onFocus={() => setFocusedField('full_name')}
+            onBlur={() => {
+              setFocusedField(null);
+              onBlur();
+            }}
             onChangeText={onChange}
             editable={!loading}
           />
@@ -98,10 +120,18 @@ export function EmployeeForm({
         name="position"
         render={({ field: { onChange, onBlur, value } }) => (
           <TextInput
-            style={styles.input}
+            style={[
+              styles.input,
+              focusedField === 'position' && styles.inputFocused,
+            ]}
             placeholder="Jabatan (opsional)"
+            placeholderTextColor={Palette.textSubtle}
             value={value ?? ''}
-            onBlur={onBlur}
+            onFocus={() => setFocusedField('position')}
+            onBlur={() => {
+              setFocusedField(null);
+              onBlur();
+            }}
             onChangeText={onChange}
             editable={!loading}
           />
@@ -113,7 +143,7 @@ export function EmployeeForm({
         style={[styles.button, loading && styles.buttonDisabled]}
         onPress={() => handleSubmit(onSubmit)()}
         disabled={loading}
-        activeOpacity={0.8}
+        activeOpacity={0.85}
       >
         {loading ? (
           <ActivityIndicator color="#fff" />
@@ -130,31 +160,41 @@ export function EmployeeForm({
 const styles = StyleSheet.create({
   container: { padding: 20, gap: 0 },
   label: {
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '600',
-    color: '#374151',
+    color: Palette.textSecondary,
     marginBottom: 6,
   },
   labelGap: { marginTop: 16 },
   input: {
     borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 10,
+    borderColor: Palette.borderStrong,
+    borderRadius: Radii.md,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 15,
-    color: '#111827',
-    backgroundColor: '#f9fafb',
+    color: Palette.textPrimary,
+    backgroundColor: Palette.surfaceMuted,
   },
-  inputError: { borderColor: '#ef4444' },
-  fieldError: { color: '#ef4444', fontSize: 12, marginTop: 4 },
+  inputDisabled: {
+    backgroundColor: Palette.surfaceSubtle,
+    color: Palette.textMuted,
+  },
+  inputFocused: {
+    borderColor: Palette.primary,
+    borderWidth: 1.5,
+    backgroundColor: Palette.surface,
+  },
+  inputError: { borderColor: Palette.danger, backgroundColor: '#FFF5F5' },
+  fieldError: { color: Palette.danger, fontSize: 12, fontWeight: '500', marginTop: 4 },
   button: {
-    backgroundColor: '#2563eb',
-    borderRadius: 10,
-    paddingVertical: 14,
+    backgroundColor: Palette.primary,
+    borderRadius: Radii.md + 2,
+    paddingVertical: 15,
     alignItems: 'center',
-    marginTop: 28,
+    marginTop: 26,
+    ...Shadows.primaryButton,
   },
   buttonDisabled: { opacity: 0.6 },
-  buttonText: { color: '#fff', fontSize: 16, fontWeight: '700' },
+  buttonText: { color: '#fff', fontSize: 15, fontWeight: '700' },
 });

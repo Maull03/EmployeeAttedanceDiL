@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import {
   View,
   Text,
@@ -7,6 +8,7 @@ import {
   ActivityIndicator,
   Alert,
   Switch,
+  StatusBar,
 } from 'react-native';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -17,6 +19,7 @@ import {
   deleteEvaluationTrial,
   exportEvaluationCSV,
 } from '@/api/evaluation';
+import { Palette, Radii, Shadows } from '@/constants/theme';
 import { useTestModeStore } from '@/store/testMode';
 import { TrialConfigForm } from '@/features/evaluation/TrialConfigForm';
 import { SummaryTable } from '@/features/evaluation/SummaryTable';
@@ -24,11 +27,18 @@ import { formatWIBShortDateTime } from '@/lib/time';
 import type { EvaluationTrial, EvaluationScenario } from '@/api/types';
 
 type Tab = 'config' | 'trials' | 'summary';
+type IoniconName = keyof typeof Ionicons.glyphMap;
 
 const SCENARIO_LABEL: Record<EvaluationScenario, string> = {
   REAL: 'Nyata',
   PRINT: 'Cetak',
   SCREEN: 'Layar',
+};
+
+const TAB_META: Record<Tab, { label: string; icon: IoniconName }> = {
+  config: { label: 'Konfigurasi', icon: 'options-outline' },
+  trials: { label: 'Percobaan', icon: 'list-outline' },
+  summary: { label: 'Ringkasan', icon: 'stats-chart-outline' },
 };
 
 export default function EvaluationScreen() {
@@ -96,73 +106,100 @@ export default function EvaluationScreen() {
 
   return (
     <View style={styles.container}>
+      <StatusBar barStyle="dark-content" />
+
       {/* ── Header ──────────────────────────────────────── */}
       <View style={styles.header}>
-        <View style={styles.headerLeft}>
-          <Text style={styles.title}>Evaluasi FAR/FRR</Text>
-          {/* Banner mode pengujian aktif */}
-          {isActive && (
-            <View style={styles.activeBadge}>
-              <Text style={styles.activeBadgeText}>MODE PENGUJIAN AKTIF</Text>
-            </View>
+        <View style={styles.headerInner}>
+          <View style={styles.headerLeft}>
+            <Text style={styles.title}>Evaluasi FAR/FRR</Text>
+            {/* Banner mode pengujian aktif */}
+            {isActive && (
+              <View style={styles.activeBadge}>
+                <Ionicons name="flask" size={11} color={Palette.warning} />
+                <Text style={styles.activeBadgeText}>MODE PENGUJIAN AKTIF</Text>
+              </View>
+            )}
+          </View>
+          {activeTab === 'summary' && (
+            <TouchableOpacity
+              style={[styles.exportBtn, isExporting && styles.btnDisabled]}
+              onPress={handleExport}
+              disabled={isExporting}
+              activeOpacity={0.8}
+            >
+              {isExporting ? (
+                <ActivityIndicator size="small" color={Palette.primary} />
+              ) : (
+                <View style={styles.exportContent}>
+                  <Ionicons name="download-outline" size={15} color={Palette.primary} />
+                  <Text style={styles.exportBtnText}>CSV</Text>
+                </View>
+              )}
+            </TouchableOpacity>
           )}
         </View>
-        {activeTab === 'summary' && (
-          <TouchableOpacity
-            style={[styles.exportBtn, isExporting && styles.btnDisabled]}
-            onPress={handleExport}
-            disabled={isExporting}
-            activeOpacity={0.8}
-          >
-            {isExporting ? (
-              <ActivityIndicator size="small" color="#2563eb" />
-            ) : (
-              <Text style={styles.exportBtnText}>↓ CSV</Text>
-            )}
-          </TouchableOpacity>
-        )}
       </View>
 
       {/* ── Saklar Mode Pengujian ───────────────────────── */}
-      <View style={styles.switchRow}>
-        <View style={styles.switchInfo}>
-          <Text style={styles.switchLabel}>Aktifkan Mode Pengujian</Text>
-          <Text style={styles.switchSub}>
-            Scan akan menggunakan dry_run — tidak mencatat absensi nyata
-          </Text>
+      <View style={styles.switchSection}>
+        <View style={styles.switchRow}>
+          <View style={styles.switchInfo}>
+            <Text style={styles.switchLabel}>Aktifkan Mode Pengujian</Text>
+            <Text style={styles.switchSub}>
+              Scan akan menggunakan dry_run — tidak mencatat absensi nyata
+            </Text>
+          </View>
+          <Switch
+            value={isActive}
+            onValueChange={toggle}
+            trackColor={{ false: Palette.borderStrong, true: Palette.primaryBorder }}
+            thumbColor={isActive ? Palette.primary : '#FFFFFF'}
+          />
         </View>
-        <Switch
-          value={isActive}
-          onValueChange={toggle}
-          trackColor={{ false: '#d1d5db', true: '#93c5fd' }}
-          thumbColor={isActive ? '#2563eb' : '#f4f3f4'}
-        />
       </View>
 
       {/* ── Tab bar ─────────────────────────────────────── */}
-      <View style={styles.tabBar}>
-        {(['config', 'trials', 'summary'] as Tab[]).map((tab) => (
-          <TouchableOpacity
-            key={tab}
-            style={[styles.tab, activeTab === tab && styles.tabActive]}
-            onPress={() => setActiveTab(tab)}
-          >
-            <Text style={[styles.tabText, activeTab === tab && styles.tabTextActive]}>
-              {tab === 'config' ? '⚙ Konfigurasi' : tab === 'trials' ? '📋 Percobaan' : '📊 Ringkasan'}
-            </Text>
-          </TouchableOpacity>
-        ))}
+      <View style={styles.tabWrapper}>
+        <View style={styles.tabBar}>
+          {(['config', 'trials', 'summary'] as Tab[]).map((tab) => {
+            const focused = activeTab === tab;
+            const meta = TAB_META[tab];
+            return (
+              <TouchableOpacity
+                key={tab}
+                style={[styles.tab, focused && styles.tabActive]}
+                onPress={() => setActiveTab(tab)}
+                activeOpacity={0.8}
+              >
+                <Ionicons
+                  name={meta.icon}
+                  size={14}
+                  color={focused ? Palette.textInverse : Palette.textMuted}
+                />
+                <Text style={[styles.tabText, focused && styles.tabTextActive]}>
+                  {meta.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
       </View>
 
       {/* ── Konten tab ──────────────────────────────────── */}
       {activeTab === 'config' && (
         <View style={styles.configNote}>
-          <Text style={styles.configNoteText}>
-            ⚠ Mode pengujian {isActive ? 'aktif' : 'tidak aktif'}.{' '}
-            {isActive
-              ? 'Layar scan akan mengirim metadata uji ke server.'
-              : 'Aktifkan saklar di atas untuk memulai pengujian.'}
-          </Text>
+          <View style={styles.configNoteBanner}>
+            <View style={styles.configNoteCard}>
+              <Ionicons name="information-circle-outline" size={18} color={Palette.warning} />
+              <Text style={styles.configNoteText}>
+                Mode pengujian {isActive ? 'aktif' : 'tidak aktif'}.{' '}
+                {isActive
+                  ? 'Layar scan akan mengirim metadata uji ke server.'
+                  : 'Aktifkan saklar di atas untuk memulai pengujian.'}
+              </Text>
+            </View>
+          </View>
           <TrialConfigForm />
         </View>
       )}
@@ -171,7 +208,7 @@ export default function EvaluationScreen() {
         <>
           {loadingTrials ? (
             <View style={styles.center}>
-              <ActivityIndicator size="large" color="#2563eb" />
+              <ActivityIndicator size="large" color={Palette.primary} />
             </View>
           ) : errorTrials ? (
             <View style={styles.center}>
@@ -186,9 +223,14 @@ export default function EvaluationScreen() {
               keyExtractor={(item) => String(item.id)}
               contentContainerStyle={styles.list}
               ListEmptyComponent={
-                <Text style={styles.empty}>Belum ada percobaan yang dicatat.</Text>
+                <View style={styles.emptyBox}>
+                  <View style={styles.emptyIconCircle}>
+                    <Ionicons name="flask-outline" size={28} color={Palette.primary} />
+                  </View>
+                  <Text style={styles.empty}>Belum ada percobaan yang dicatat.</Text>
+                </View>
               }
-              ItemSeparatorComponent={() => <View style={{ height: 8 }} />}
+              ItemSeparatorComponent={() => <View style={{ height: 10 }} />}
               renderItem={({ item }) => (
                 <TrialRow trial={item} onDelete={() => handleDelete(item)} />
               )}
@@ -201,7 +243,7 @@ export default function EvaluationScreen() {
         <>
           {loadingSummary ? (
             <View style={styles.center}>
-              <ActivityIndicator size="large" color="#2563eb" />
+              <ActivityIndicator size="large" color={Palette.primary} />
             </View>
           ) : errorSummary || !summary ? (
             <View style={styles.center}>
@@ -230,7 +272,9 @@ function TrialRow({
   return (
     <View style={styles.trialCard}>
       <View style={styles.trialLeft}>
-        <Text style={styles.trialId}>#{trial.id}</Text>
+        <View style={styles.trialIdPill}>
+          <Text style={styles.trialId}>#{trial.id}</Text>
+        </View>
         <Text style={styles.trialTime}>{formatWIBShortDateTime(trial.created_at)}</Text>
       </View>
       <View style={styles.trialMid}>
@@ -260,8 +304,8 @@ function TrialRow({
             {accepted ? 'Diterima' : 'Ditolak'}
           </Text>
         </View>
-        <TouchableOpacity style={styles.deleteBtn} onPress={onDelete}>
-          <Text style={styles.deleteBtnText}>🗑</Text>
+        <TouchableOpacity style={styles.deleteBtn} onPress={onDelete} accessibilityLabel="Hapus percobaan">
+          <Ionicons name="trash-outline" size={17} color={Palette.textMuted} />
         </TouchableOpacity>
       </View>
     </View>
@@ -269,113 +313,203 @@ function TrialRow({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f6fa' },
+  container: { flex: 1, backgroundColor: Palette.canvas },
   header: {
+    backgroundColor: Palette.surface,
+    paddingHorizontal: 16,
+    paddingTop: 52,
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: Palette.border,
+  },
+  headerInner: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 56,
-    paddingBottom: 12,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
   },
-  headerLeft: { gap: 4 },
-  title: { fontSize: 22, fontWeight: '700', color: '#111827' },
+  headerLeft: { gap: 5 },
+  title: { fontSize: 22, fontWeight: '800', color: Palette.textPrimary, letterSpacing: -0.3 },
   activeBadge: {
-    backgroundColor: '#fef08a',
-    borderRadius: 4,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-  },
-  activeBadgeText: { fontSize: 10, fontWeight: '800', color: '#713f12' },
-  exportBtn: {
-    borderWidth: 1.5,
-    borderColor: '#2563eb',
-    borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    minWidth: 60,
-    alignItems: 'center',
-  },
-  exportBtnText: { color: '#2563eb', fontWeight: '700', fontSize: 13 },
-  btnDisabled: { opacity: 0.6 },
-  // ── Mode switch ──
-  switchRow: {
+    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff',
+    gap: 5,
+    backgroundColor: Palette.warningSoft,
+    borderWidth: 1,
+    borderColor: Palette.warningBorder,
+    borderRadius: Radii.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+  },
+  activeBadgeText: { fontSize: 10, fontWeight: '800', color: Palette.warning },
+  exportBtn: {
+    backgroundColor: Palette.primarySoft,
+    borderWidth: 1,
+    borderColor: Palette.primaryBorder,
+    borderRadius: Radii.pill,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    minWidth: 74,
+    alignItems: 'center',
+  },
+  exportContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  exportBtnText: { color: Palette.primary, fontWeight: '700', fontSize: 13 },
+  btnDisabled: { opacity: 0.6 },
+  // ── Mode switch ──
+  switchSection: {
+    backgroundColor: Palette.surface,
     paddingHorizontal: 16,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
+    borderBottomColor: Palette.border,
+  },
+  switchRow: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
     gap: 12,
   },
   switchInfo: { flex: 1 },
-  switchLabel: { fontSize: 14, fontWeight: '700', color: '#111827' },
-  switchSub: { fontSize: 12, color: '#6b7280', marginTop: 2 },
+  switchLabel: { fontSize: 14, fontWeight: '700', color: Palette.textPrimary },
+  switchSub: { fontSize: 12, color: Palette.textMuted, marginTop: 2 },
   // ── Tabs ──
-  tabBar: {
-    flexDirection: 'row',
-    backgroundColor: '#fff',
+  tabWrapper: {
+    backgroundColor: Palette.surface,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
+    borderBottomColor: Palette.border,
   },
-  tab: { flex: 1, paddingVertical: 12, alignItems: 'center' },
-  tabActive: { borderBottomWidth: 2, borderBottomColor: '#2563eb' },
-  tabText: { fontSize: 12, color: '#6b7280', fontWeight: '600' },
-  tabTextActive: { color: '#2563eb' },
+  tabBar: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
+    flexDirection: 'row',
+    backgroundColor: Palette.surfaceSubtle,
+    borderRadius: Radii.pill,
+    padding: 4,
+    gap: 4,
+  },
+  tab: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+    paddingVertical: 9,
+    borderRadius: Radii.pill,
+  },
+  tabActive: {
+    backgroundColor: Palette.primary,
+    ...Shadows.card,
+  },
+  tabText: { fontSize: 12, color: Palette.textMuted, fontWeight: '700' },
+  tabTextActive: { color: Palette.textInverse },
   // ── Config ──
   configNote: { flex: 1 },
-  configNoteText: {
-    fontSize: 13,
-    color: '#78350f',
-    backgroundColor: '#fef3c7',
+  configNoteBanner: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 10,
+  },
+  configNoteCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: Palette.warningSoft,
+    borderWidth: 1,
+    borderColor: Palette.warningBorder,
     padding: 12,
-    margin: 16,
-    borderRadius: 8,
+    borderRadius: Radii.md,
+  },
+  configNoteText: {
+    flex: 1,
+    fontSize: 13,
+    color: Palette.warning,
+    fontWeight: '600',
   },
   // ── List ──
-  list: { padding: 16 },
-  empty: { textAlign: 'center', color: '#6b7280', fontSize: 14, marginTop: 32 },
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12, padding: 24 },
-  errorText: { color: '#dc2626', fontSize: 15, textAlign: 'center' },
+  list: {
+    padding: 16,
+    paddingBottom: 112,
+    width: '100%',
+    maxWidth: 752,
+    alignSelf: 'center',
+  },
+  emptyBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 48,
+    gap: 10,
+  },
+  emptyIconCircle: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: Palette.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  empty: { textAlign: 'center', color: Palette.textMuted, fontSize: 14 },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12, padding: 24, paddingBottom: 112 },
+  errorText: { color: Palette.danger, fontSize: 15, textAlign: 'center' },
   retryBtn: {
-    backgroundColor: '#2563eb',
-    borderRadius: 8,
+    backgroundColor: Palette.primary,
+    borderRadius: Radii.md,
     paddingVertical: 10,
     paddingHorizontal: 24,
   },
-  retryText: { color: '#fff', fontWeight: '600', fontSize: 15 },
+  retryText: { color: '#fff', fontWeight: '700', fontSize: 14 },
   // ── Trial card ──
   trialCard: {
     flexDirection: 'row',
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    padding: 12,
-    gap: 10,
-    elevation: 1,
-    shadowColor: '#000',
-    shadowOpacity: 0.04,
-    shadowOffset: { width: 0, height: 1 },
-    shadowRadius: 3,
+    backgroundColor: Palette.surface,
+    borderRadius: Radii.lg,
+    padding: 14,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: Palette.border,
     alignItems: 'center',
+    ...Shadows.card,
   },
-  trialLeft: { alignItems: 'center', width: 36 },
-  trialId: { fontSize: 12, fontWeight: '700', color: '#374151' },
-  trialTime: { fontSize: 10, color: '#9ca3af', textAlign: 'center' },
-  trialMid: { flex: 1, gap: 2 },
-  trialScenario: { fontSize: 14, fontWeight: '700', color: '#111827' },
-  trialMeta: { fontSize: 12, color: '#6b7280' },
-  trialNote: { fontSize: 11, color: '#9ca3af', fontStyle: 'italic' },
-  trialRight: { alignItems: 'center', gap: 8 },
-  statusBadge: { borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 },
-  badgeAccepted: { backgroundColor: '#dcfce7' },
-  badgeRejected: { backgroundColor: '#fee2e2' },
+  trialLeft: { alignItems: 'center', width: 52, gap: 4 },
+  trialIdPill: {
+    backgroundColor: Palette.primarySoft,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: Radii.pill,
+  },
+  trialId: { fontSize: 11, fontWeight: '800', color: Palette.primary, fontVariant: ['tabular-nums'] },
+  trialTime: { fontSize: 10, color: Palette.textSubtle, textAlign: 'center', fontVariant: ['tabular-nums'] },
+  trialMid: { flex: 1, gap: 3 },
+  trialScenario: { fontSize: 14, fontWeight: '700', color: Palette.textPrimary },
+  trialMeta: { fontSize: 12, color: Palette.textMuted },
+  trialNote: { fontSize: 11, color: Palette.textSubtle, fontStyle: 'italic' },
+  trialRight: { alignItems: 'flex-end', gap: 8 },
+  statusBadge: { borderRadius: Radii.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  badgeAccepted: { backgroundColor: Palette.successSoft },
+  badgeRejected: { backgroundColor: Palette.dangerSoft },
   statusText: { fontSize: 11, fontWeight: '700' },
-  statusTextAccepted: { color: '#16a34a' },
-  statusTextRejected: { color: '#dc2626' },
-  deleteBtn: { padding: 4 },
-  deleteBtnText: { fontSize: 16 },
+  statusTextAccepted: { color: Palette.success },
+  statusTextRejected: { color: Palette.danger },
+  deleteBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: Palette.surfaceMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });

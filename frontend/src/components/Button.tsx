@@ -6,6 +6,7 @@ import {
   Text,
   type PressableProps,
 } from 'react-native';
+import { Palette, Radii, Shadows } from '@/constants/theme';
 
 type Variant = 'primary' | 'danger' | 'secondary';
 
@@ -20,12 +21,12 @@ const VARIANT_STYLES: Record<
   Variant,
   { background: string; text: string; border?: string }
 > = {
-  primary: { background: '#2563EB', text: '#FFFFFF' },
-  danger: { background: '#DC2626', text: '#FFFFFF' },
+  primary: { background: Palette.primary, text: Palette.textInverse },
+  danger: { background: Palette.danger, text: Palette.textInverse },
   secondary: {
-    background: '#FFFFFF',
-    text: '#2563EB',
-    border: '#2563EB',
+    background: Palette.primarySoft,
+    text: Palette.primary,
+    border: Palette.primaryBorder,
   },
 };
 
@@ -45,11 +46,13 @@ export function Button({
       onPress={isDisabled ? undefined : onPress}
       style={({ pressed }) => [
         styles.base,
+        variant === 'primary' && !isDisabled && Shadows.primaryButton,
         {
           backgroundColor: colors.background,
           borderColor: colors.border ?? colors.background,
-          borderWidth: colors.border ? 1.5 : 0,
-          opacity: isDisabled ? 0.5 : pressed ? 0.85 : 1,
+          borderWidth: colors.border ? 1 : 0,
+          opacity: isDisabled ? 0.5 : pressed ? 0.88 : 1,
+          transform: [{ scale: pressed && !isDisabled ? 0.985 : 1 }],
         },
       ]}
       accessibilityRole="button"
@@ -71,17 +74,17 @@ export function Button({
 
 const styles = StyleSheet.create({
   base: {
-    minHeight: 48, // Target sentuh ≥ 48dp
-    borderRadius: 8,
+    minHeight: 50,
+    borderRadius: Radii.md,
     paddingHorizontal: 20,
-    paddingVertical: 12,
+    paddingVertical: 13,
     alignItems: 'center',
     justifyContent: 'center',
     flexDirection: 'row',
   },
   label: {
-    fontSize: 16,
-    fontWeight: '600',
-    letterSpacing: 0.3,
+    fontSize: 15,
+    fontWeight: '700',
+    letterSpacing: 0.1,
   },
 });

@@ -2,6 +2,7 @@
  * Countdown — penghitung mundur (3-2-1 preparing, atau bar recording).
  */
 import { View, Text, StyleSheet } from 'react-native';
+import { Palette, Radii } from '@/constants/theme';
 
 interface CountdownProps {
   value: number;
@@ -14,7 +15,9 @@ export function Countdown({ value, mode, total = 5 }: CountdownProps) {
   if (mode === 'prepare') {
     return (
       <View style={styles.prepareContainer}>
-        <Text style={styles.prepareNumber}>{value}</Text>
+        <View style={styles.prepareBadge}>
+          <Text style={styles.prepareNumber}>{value}</Text>
+        </View>
       </View>
     );
   }
@@ -37,36 +40,51 @@ const styles = StyleSheet.create({
   prepareContainer: {
     justifyContent: 'center',
     alignItems: 'center',
-    padding: 16,
+    paddingVertical: 4,
+  },
+  prepareBadge: {
+    width: 78,
+    height: 78,
+    borderRadius: 39,
+    backgroundColor: Palette.glassDarkStrong,
+    borderWidth: 1.5,
+    borderColor: Palette.glassDarkBorder,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   prepareNumber: {
-    fontSize: 96,
+    fontSize: 44,
     fontWeight: '900',
-    color: '#fff',
-    textShadowColor: 'rgba(0,0,0,0.6)',
-    textShadowOffset: { width: 0, height: 2 },
-    textShadowRadius: 8,
+    color: '#FFFFFF',
+    fontVariant: ['tabular-nums'],
   },
   recordingContainer: {
-    paddingHorizontal: 24,
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: Palette.surfaceMuted,
+    borderRadius: Radii.md,
+    paddingHorizontal: 16,
     paddingVertical: 12,
     gap: 8,
+    borderWidth: 1,
+    borderColor: Palette.border,
   },
   barTrack: {
-    height: 8,
-    backgroundColor: 'rgba(255,255,255,0.3)',
+    height: 7,
+    backgroundColor: Palette.surfaceSubtle,
     borderRadius: 4,
     overflow: 'hidden',
   },
   barFill: {
     height: '100%',
-    backgroundColor: '#ef4444',
+    backgroundColor: Palette.danger,
     borderRadius: 4,
   },
   recordingText: {
-    color: '#fff',
+    color: Palette.textPrimary,
     textAlign: 'center',
-    fontSize: 14,
-    fontWeight: '600',
+    fontSize: 13,
+    fontWeight: '700',
+    fontVariant: ['tabular-nums'],
   },
 });

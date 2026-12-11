@@ -1,5 +1,7 @@
+import { Ionicons } from '@expo/vector-icons';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import type { Employee } from '@/api/types';
+import { Palette, Radii, Shadows } from '@/constants/theme';
 
 interface EmployeeCardProps {
   employee: Employee;
@@ -13,7 +15,7 @@ export function EmployeeCard({ employee, onPress }: EmployeeCardProps) {
     <TouchableOpacity
       style={styles.card}
       onPress={onPress}
-      activeOpacity={0.75}
+      activeOpacity={0.78}
     >
       {/* Avatar placeholder */}
       <View style={styles.avatar}>
@@ -40,6 +42,11 @@ export function EmployeeCard({ employee, onPress }: EmployeeCardProps) {
               hasFace ? styles.badgeSuccess : styles.badgeMissing,
             ]}
           >
+            <Ionicons
+              name={hasFace ? 'checkmark-circle' : 'alert-circle'}
+              size={13}
+              color={hasFace ? Palette.success : Palette.warning}
+            />
             <Text
               style={[
                 styles.badgeText,
@@ -47,8 +54,8 @@ export function EmployeeCard({ employee, onPress }: EmployeeCardProps) {
               ]}
             >
               {hasFace
-                ? `✔ Wajah terdaftar (${employee.face_samples} sampel)`
-                : '✗ Belum ada wajah'}
+                ? `Wajah terdaftar (${employee.face_samples} sampel)`
+                : 'Belum ada wajah'}
             </Text>
           </View>
           {!employee.is_active && (
@@ -62,7 +69,9 @@ export function EmployeeCard({ employee, onPress }: EmployeeCardProps) {
       </View>
 
       {/* Chevron */}
-      <Text style={styles.chevron}>›</Text>
+      <View style={styles.chevronWrap}>
+        <Ionicons name="chevron-forward" size={16} color={Palette.textMuted} />
+      </View>
     </TouchableOpacity>
   );
 }
@@ -71,50 +80,60 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 14,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowOffset: { width: 0, height: 1 },
-    shadowRadius: 4,
-    elevation: 2,
+    backgroundColor: Palette.surface,
+    borderRadius: Radii.lg,
+    padding: 15,
+    borderWidth: 1,
+    borderColor: Palette.border,
     gap: 12,
+    ...Shadows.card,
   },
   avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#dbeafe',
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: Palette.primarySoft,
+    borderWidth: 1,
+    borderColor: Palette.primaryBorder,
     justifyContent: 'center',
     alignItems: 'center',
   },
   avatarText: {
     fontSize: 18,
-    fontWeight: '700',
-    color: '#1d4ed8',
+    fontWeight: '800',
+    color: Palette.primary,
   },
   info: { flex: 1, gap: 4 },
-  name: { fontSize: 15, fontWeight: '600', color: '#111827' },
-  meta: { fontSize: 13, color: '#6b7280' },
+  name: { fontSize: 15, fontWeight: '700', color: Palette.textPrimary },
+  meta: { fontSize: 13, color: Palette.textMuted },
   badgeRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 6,
-    marginTop: 2,
+    marginTop: 3,
   },
   badge: {
     alignSelf: 'flex-start',
-    borderRadius: 6,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: Radii.pill,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
   },
-  badgeSuccess: { backgroundColor: '#dcfce7' },
-  badgeMissing: { backgroundColor: '#fef9c3' },
-  badgeInactive: { backgroundColor: '#fee2e2' },
-  badgeText: { fontSize: 11, fontWeight: '600' },
-  badgeTextSuccess: { color: '#16a34a' },
-  badgeTextMissing: { color: '#854d0e' },
-  badgeTextInactive: { color: '#dc2626' },
-  chevron: { fontSize: 22, color: '#9ca3af', lineHeight: 24 },
+  badgeSuccess: { backgroundColor: Palette.successSoft },
+  badgeMissing: { backgroundColor: Palette.warningSoft },
+  badgeInactive: { backgroundColor: Palette.dangerSoft },
+  badgeText: { fontSize: 11, fontWeight: '700' },
+  badgeTextSuccess: { color: Palette.success },
+  badgeTextMissing: { color: Palette.warning },
+  badgeTextInactive: { color: Palette.danger },
+  chevronWrap: {
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: Palette.surfaceMuted,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 });
