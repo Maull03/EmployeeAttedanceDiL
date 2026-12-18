@@ -5,7 +5,7 @@ import logging
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import BinaryIO, Literal
+from typing import Any, BinaryIO, Literal
 
 import numpy as np
 
@@ -20,7 +20,7 @@ from app.services.liveness import (
     estimate_yaw_deg,
     evaluate_liveness,
 )
-from app.services.matcher import match_embeddings
+from app.services.matcher import PREPROCESSING_VERSION, match_embeddings
 from app.services.recognizer import FaceRecognizer
 from app.services.video import (
     DecodedVideo,
@@ -75,6 +75,29 @@ class VerificationResult:
     liveness: LivenessResult | None = None
     timings: PipelineTimings = field(default_factory=PipelineTimings)
     is_valid_trial: bool = True
+    diagnostics: dict[str, Any] | None = None
+
+
+def _summarize_probe_frames(
+    observations: list[_FrameObservation],
+    selected_obs: list[_FrameObservation],
+    frontal_yaw_max_deg: float,
+) -> dict[str, Any]:
+    """Summarize frame candidates, frontal coverage, and selected yaws without pixel data."""
+    candidate_frames = len(observations)
+    frontal_frames = sum(
+        1
+        for o in observations
+        if o.yaw_deg is not None and abs(o.yaw_deg) <= frontal_yaw_max_deg
+    )
+    return {
+        "candidate_frames": candidate_frames,
+        "frontal_frames": frontal_frames,
+        "used_non_frontal_fallback": candidate_frames > 0 and frontal_frames == 0,
+        "selected_frame_yaws": [
+            round(o.yaw_deg, 2) if o.yaw_deg is not None else None for o in selected_obs
+        ],
+    }
 
 
 @dataclass(frozen=True)
@@ -160,6 +183,7 @@ class VerificationPipeline:
         content_type: str | None = "video/mp4",
         size_bytes: int | None = None,
         request_id: str | None = None,
+        collect_strategy_scores: bool = False,
     ) -> VerificationResult:
         """Validate upload, persist temporarily, run pipeline, and always clean temp file."""
         req_tag = request_id or "-"
@@ -196,6 +220,7 @@ class VerificationPipeline:
                 window_seconds=float(challenge.window_seconds),
                 t_start=t_start,
                 request_id=req_tag,
+                collect_strategy_scores=collect_strategy_scores,
             )
 
     def verify_file(
@@ -204,6 +229,7 @@ class VerificationPipeline:
         challenge_id: str,
         video_path: str | Path,
         request_id: str | None = None,
+        collect_strategy_scores: bool = False,
     ) -> VerificationResult:
         """Run verification directly on a local MP4 file (does not delete caller's file)."""
         req_tag = request_id or "-"
@@ -227,6 +253,7 @@ class VerificationPipeline:
             window_seconds=float(challenge.window_seconds),
             t_start=t_start,
             request_id=req_tag,
+            collect_strategy_scores=collect_strategy_scores,
         )
 
     def _verify_decoded_path(
@@ -239,6 +266,7 @@ class VerificationPipeline:
         window_seconds: float,
         t_start: float,
         request_id: str = "-",
+        collect_strategy_scores: bool = False,
     ) -> VerificationResult:
         logger.info("[req=%s] stage=decode_started", request_id)
         t_dec0 = time.perf_counter()
@@ -422,6 +450,11 @@ class VerificationPipeline:
             liveness_res.reason,
         )
 
+        probe_summary = _summarize_probe_frames(
+            observations,
+            [],
+            frontal_yaw_max_deg=self._settings.FRONTAL_YAW_MAX_DEG,
+        )
         if not liveness_res.passed:
             total_ms = int((time.perf_counter() - t_start) * 1000)
             return VerificationResult(
@@ -442,12 +475,31 @@ class VerificationPipeline:
                     video_duration_s=round(decoded.duration_s, 3),
                     video_resolution=resolution,
                 ),
+                diagnostics={
+                    **probe_summary,
+                    "configured_threshold": self._settings.FACE_MATCH_THRESHOLD,
+                    "embedding_dim": None,
+                    "embedding_norm": None,
+                    "top_candidates": [],
+                    "top1_distance": None,
+                    "top2_distance": None,
+                    "consistency_max_dist": None,
+                    "matcher_decision": "not_run",
+                    "matcher_reason": "LIVENESS_FAILED",
+                    "preprocessing_version": PREPROCESSING_VERSION,
+                    "strategy_scores": None,
+                },
             )
 
         selected_obs = _select_frontal_frames(
             observations,
             frontal_yaw_max_deg=self._settings.FRONTAL_YAW_MAX_DEG,
             max_frames=3,
+        )
+        probe_summary = _summarize_probe_frames(
+            observations,
+            selected_obs,
+            frontal_yaw_max_deg=self._settings.FRONTAL_YAW_MAX_DEG,
         )
         if not selected_obs:
             total_ms = int((time.perf_counter() - t_start) * 1000)
@@ -490,6 +542,7 @@ class VerificationPipeline:
             embeddings,
             self._embedding_cache,
             threshold=self._settings.FACE_MATCH_THRESHOLD,
+            collect_strategy_scores=collect_strategy_scores,
         )
         match_ms = int((time.perf_counter() - t_match0) * 1000)
         total_ms = int((time.perf_counter() - t_start) * 1000)
@@ -516,6 +569,24 @@ class VerificationPipeline:
             video_resolution=resolution,
         )
 
+        match_diag = outcome.diagnostics
+        diagnostics = {
+            **probe_summary,
+            "configured_threshold": self._settings.FACE_MATCH_THRESHOLD,
+            "embedding_dim": match_diag.embedding_dim if match_diag is not None else None,
+            "embedding_norm": match_diag.embedding_norm if match_diag is not None else None,
+            "top_candidates": (
+                list(match_diag.top_candidates) if match_diag is not None else []
+            ),
+            "top1_distance": match_diag.top1_dist if match_diag is not None else None,
+            "top2_distance": match_diag.top2_dist if match_diag is not None else None,
+            "consistency_max_dist": outcome.consistency_max_dist,
+            "matcher_decision": "accepted" if outcome.matched else "rejected",
+            "matcher_reason": outcome.reason,
+            "preprocessing_version": PREPROCESSING_VERSION,
+            "strategy_scores": match_diag.strategy_scores if match_diag is not None else None,
+        }
+
         return VerificationResult(
             accepted=outcome.matched,
             reason=outcome.reason,
@@ -526,5 +597,6 @@ class VerificationPipeline:
             challenge_kind=challenge_kind,
             liveness=liveness_res,
             timings=timings,
+            diagnostics=diagnostics,
         )
 

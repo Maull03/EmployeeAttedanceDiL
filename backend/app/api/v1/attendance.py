@@ -1,6 +1,7 @@
 """Kiosk attendance endpoints: challenge, video verification, today summary."""
 from __future__ import annotations
 
+import hashlib
 import logging
 import threading
 import time
@@ -58,6 +59,7 @@ _SCENARIO_VARIANTS: dict[str, frozenset[str]] = {
 }
 _VALID_LIGHTING = frozenset({"BRIGHT", "DIM"})
 _VALID_DISTANCES = frozenset({50, 100})
+_VALID_GROUND_TRUTHS = frozenset({"GENUINE", "UNKNOWN"})
 
 _REASON_MESSAGES: dict[str, str] = {
     "LIVENESS_FAILED": "Terdeteksi wajah palsu atau gerakan tidak sesuai instruksi. Absensi ditolak.",
@@ -167,7 +169,7 @@ def _clean_optional_str(value: str | None) -> str | None:
     return stripped
 
 
-def _parse_bool_flag(value: str | None) -> bool:
+def _parse_bool_flag(value: str | None, field_name: str = "dry_run") -> bool:
     cleaned = _clean_optional_str(value)
     if cleaned is None:
         return False
@@ -176,7 +178,7 @@ def _parse_bool_flag(value: str | None) -> bool:
         return True
     if low in {"false", "0", "no"}:
         return False
-    raise AppError(422, "VALIDATION_ERROR", f"dry_run tidak valid: {value}")
+    raise AppError(422, "VALIDATION_ERROR", f"{field_name} tidak valid: {value}")
 
 
 def _parse_optional_enum(
@@ -217,6 +219,119 @@ def _parse_optional_int(
 def _resolve_request_id(x_request_id: str | None) -> str:
     cleaned = (x_request_id or "").strip()
     return cleaned[:64] if cleaned else uuid.uuid4().hex[:12]
+
+
+def _pseudonymize_employee_id(employee_id: int) -> str:
+    """Derive a non-reversible alias so diagnostic logs never expose database employee IDs."""
+    digest = hashlib.sha256(f"{settings.JWT_SECRET}:{employee_id}".encode("utf-8")).hexdigest()[:8]
+    return f"enrolled_{digest}"
+
+
+def _build_diagnostic_telemetry(
+    result: VerificationResult,
+    *,
+    request_id: str,
+    subject_alias: str | None,
+    subject_employee_id: int | None,
+    ground_truth: str | None,
+    api_decision: str,
+    api_reason: str | None,
+) -> dict:
+    """Assemble privacy-safe telemetry for dev reproduction without biometrics or employee PII."""
+    diag = result.diagnostics or {}
+    top_candidates = diag.get("top_candidates") or []
+    top1_id, top1_dist = top_candidates[0] if len(top_candidates) >= 1 else (None, diag.get("top1_distance"))
+    top2_id, top2_dist = top_candidates[1] if len(top_candidates) >= 2 else (None, diag.get("top2_distance"))
+
+    resolved_alias = subject_alias
+    if resolved_alias is None and subject_employee_id is not None:
+        resolved_alias = _pseudonymize_employee_id(subject_employee_id)
+
+    liveness_outcome = "not_run"
+    if result.liveness is not None:
+        liveness_outcome = "passed" if result.liveness.passed else "failed"
+
+    raw_strategies = diag.get("strategy_scores")
+    strategy_scores: dict | None = None
+    if isinstance(raw_strategies, dict):
+        strategy_scores = {}
+        for name, entry in raw_strategies.items():
+            t1_id = entry.get("top1_employee_id")
+            t2_id = entry.get("top2_employee_id")
+            strategy_scores[name] = {
+                "strategy": entry.get("strategy", name),
+                "best_candidate_alias": (
+                    _pseudonymize_employee_id(int(t1_id)) if t1_id is not None else None
+                ),
+                "best_candidate_distance": entry.get("top1_distance"),
+                "second_candidate_alias": (
+                    _pseudonymize_employee_id(int(t2_id)) if t2_id is not None else None
+                ),
+                "second_candidate_distance": entry.get("top2_distance"),
+                "decision_under_threshold": entry.get("decision"),
+                "configured_threshold": entry.get("configured_threshold"),
+            }
+
+    return {
+        "request_id": request_id,
+        "subject_alias": resolved_alias,
+        "ground_truth": ground_truth,
+        "challenge_type": result.challenge_kind,
+        "liveness_outcome": liveness_outcome,
+        "liveness_reason": result.liveness.reason if result.liveness is not None else None,
+        "top1_candidate_alias": _pseudonymize_employee_id(int(top1_id)) if top1_id is not None else None,
+        "top1_distance": top1_dist,
+        "top2_candidate_alias": _pseudonymize_employee_id(int(top2_id)) if top2_id is not None else None,
+        "top2_distance": top2_dist,
+        "configured_threshold": diag.get("configured_threshold", settings.FACE_MATCH_THRESHOLD),
+        "embedding_dim": diag.get("embedding_dim"),
+        "embedding_norm": diag.get("embedding_norm"),
+        "candidate_frames": diag.get("candidate_frames"),
+        "frontal_frames": diag.get("frontal_frames"),
+        "selected_frame_yaws": diag.get("selected_frame_yaws"),
+        "used_non_frontal_fallback": diag.get("used_non_frontal_fallback"),
+        "consistency_max_dist": diag.get("consistency_max_dist", result.consistency_max_dist),
+        "matcher_decision": diag.get("matcher_decision", "not_run"),
+        "matcher_reason": diag.get("matcher_reason"),
+        "api_decision": api_decision,
+        "api_reason": api_reason,
+        "preprocessing_version": diag.get("preprocessing_version"),
+        "strategy_scores": strategy_scores,
+    }
+
+
+def _emit_telemetry_log(telemetry: dict) -> None:
+    strat_summary = None
+    if isinstance(telemetry.get("strategy_scores"), dict):
+        strat_summary = ",".join(
+            f"{k}:{v.get('best_candidate_distance')}({v.get('decision_under_threshold')})"
+            for k, v in telemetry["strategy_scores"].items()
+        )
+    logger.info(
+        "[req=%s] stage=diagnostic_telemetry gt=%s subject=%s challenge=%s liveness=%s "
+        "top1_alias=%s top1_dist=%s top2_alias=%s top2_dist=%s threshold=%s "
+        "frames=%s/%s fallback=%s yaws=%s consistency=%s matcher=%s api=%s reason=%s preproc=%s strategies=%s",
+        telemetry["request_id"],
+        telemetry["ground_truth"],
+        telemetry["subject_alias"],
+        telemetry["challenge_type"],
+        telemetry["liveness_outcome"],
+        telemetry["top1_candidate_alias"],
+        telemetry["top1_distance"],
+        telemetry["top2_candidate_alias"],
+        telemetry["top2_distance"],
+        telemetry["configured_threshold"],
+        telemetry["frontal_frames"],
+        telemetry["candidate_frames"],
+        telemetry["used_non_frontal_fallback"],
+        telemetry["selected_frame_yaws"],
+        telemetry["consistency_max_dist"],
+        telemetry["matcher_decision"],
+        telemetry["api_decision"],
+        telemetry["api_reason"],
+        telemetry["preprocessing_version"],
+        strat_summary,
+    )
 
 
 def _build_debug_payload(
@@ -344,6 +459,9 @@ async def verify_attendance(
     distance_cm: str | None = Form(default=None),
     subject_employee_id: str | None = Form(default=None),
     note: str | None = Form(default=None),
+    diagnostic_mode: str | None = Form(default=None),
+    ground_truth: str | None = Form(default=None),
+    subject_alias: str | None = Form(default=None),
     authorization: str | None = Header(default=None),
     x_request_id: str | None = Header(default=None),
     db: Session = Depends(get_db),
@@ -374,6 +492,19 @@ async def verify_attendance(
         subject_employee_id, "subject_employee_id", positive_only=True
     )
     parsed_note = _clean_optional_str(note)
+    diag_flag = _parse_bool_flag(diagnostic_mode, field_name="diagnostic_mode")
+    parsed_ground_truth = _parse_optional_enum(
+        ground_truth, _VALID_GROUND_TRUTHS, "ground_truth"
+    )
+    parsed_subject_alias = _clean_optional_str(subject_alias)
+    is_repro = diag_flag or (parsed_ground_truth is not None) or (parsed_subject_alias is not None)
+
+    if is_repro and not dry_run_bool:
+        raise AppError(
+            422,
+            "VALIDATION_ERROR",
+            "Mode diagnostik reproduksi wajib menggunakan dry_run=true.",
+        )
 
     if parsed_variant is not None:
         if parsed_scenario is None:
@@ -396,7 +527,7 @@ async def verify_attendance(
             f"Karyawan dengan ID {parsed_subject_id} tidak ditemukan.",
         )
 
-    is_trial = any(
+    is_trial = (not is_repro) and any(
         val is not None
         for val in (
             parsed_scenario,
@@ -407,7 +538,7 @@ async def verify_attendance(
             parsed_note,
         )
     )
-    uses_admin_features = dry_run_bool or is_trial
+    uses_admin_features = dry_run_bool or is_trial or is_repro
 
     # Trial metadata, dry_run, and force_kind require a verified admin session.
     admin = _resolve_admin_from_header(authorization, db, strict=uses_admin_features)
@@ -485,6 +616,8 @@ async def verify_attendance(
         settings=settings,
     )
 
+    capture_diagnostics = settings.APP_ENV.lower() == "dev" and (is_repro or dry_run_bool)
+
     try:
         result = await run_in_threadpool(
             pipeline.verify_bytes,
@@ -494,6 +627,7 @@ async def verify_attendance(
             content_type=video.content_type,
             size_bytes=len(raw),
             request_id=req_id,
+            collect_strategy_scores=capture_diagnostics,
         )
     except VideoValidationError as exc:
         if exc.status_code in (413, 415):
@@ -549,9 +683,30 @@ async def verify_attendance(
         dry_run_bool,
     )
 
+    def _prepare_attempt_extras(api_decision: str, api_reason: str | None) -> dict | None:
+        extras: dict = {}
+        if is_repro:
+            extras["diagnostic_repro"] = True
+        if capture_diagnostics:
+            telemetry = _build_diagnostic_telemetry(
+                result,
+                request_id=req_id,
+                subject_alias=parsed_subject_alias,
+                subject_employee_id=parsed_subject_id,
+                ground_truth=parsed_ground_truth,
+                api_decision=api_decision,
+                api_reason=api_reason,
+            )
+            _emit_telemetry_log(telemetry)
+            extras["diagnostic_telemetry"] = telemetry
+            if debug_payload is not None:
+                debug_payload["diagnostics"] = telemetry
+        return extras or None
+
     if not result.accepted or result.employee_id is None:
-        write_verification_attempt(db, result, **trial_kwargs)
         reason_code = result.reason or "FACE_INCONSISTENT"
+        extras = _prepare_attempt_extras("rejected", reason_code)
+        write_verification_attempt(db, result, extra_metrics=extras, **trial_kwargs)
         db_ms = int((time.perf_counter() - t_db0) * 1000)
         total_req_ms = int((time.perf_counter() - t_req0) * 1000)
         logger.info(
@@ -572,11 +727,13 @@ async def verify_attendance(
 
     employee = db.get(Employee, result.employee_id)
     if employee is None or not employee.is_active:
+        extras = _prepare_attempt_extras("rejected", "FACE_NOT_REGISTERED")
         write_verification_attempt(
             db,
             result,
             accepted_override=False,
             reason_override="FACE_NOT_REGISTERED",
+            extra_metrics=extras,
             **trial_kwargs,
         )
         db_ms = int((time.perf_counter() - t_db0) * 1000)
@@ -600,7 +757,8 @@ async def verify_attendance(
 
     # Dry-run evaluation requests bypass daily attendance mutation and duplicate checks.
     if dry_run_bool:
-        write_verification_attempt(db, result, **trial_kwargs)
+        extras = _prepare_attempt_extras("accepted", None)
+        write_verification_attempt(db, result, extra_metrics=extras, **trial_kwargs)
         now = now_utc()
         msg = (
             "Absen masuk berhasil (uji coba)"

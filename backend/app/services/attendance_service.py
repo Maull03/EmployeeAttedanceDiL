@@ -199,6 +199,7 @@ def write_verification_attempt(
     distance_cm: int | None = None,
     subject_employee_id: int | None = None,
     note: str | None = None,
+    extra_metrics: dict | None = None,
 ) -> VerificationAttempt:
     """Persist a VerificationAttempt record for every pipeline call."""
     timings = result.timings
@@ -235,6 +236,8 @@ def write_verification_attempt(
     if result.liveness is not None:
         metrics["liveness"] = serialize_liveness_metrics(result.liveness.metrics)
         metrics["liveness_events"] = list(result.liveness.events)
+    if extra_metrics:
+        metrics.update(extra_metrics)
 
     attempt = VerificationAttempt(
         attendance_type=result.attendance_type,

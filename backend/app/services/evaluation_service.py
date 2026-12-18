@@ -69,6 +69,15 @@ def _is_misidentified_real(attempt: VerificationAttempt) -> bool:
     )
 
 
+def _is_reproduction_attempt(attempt: VerificationAttempt) -> bool:
+    """Identify Phase FA-2 controlled reproduction records kept out of official KPIs."""
+    parsed = _parse_metrics(attempt.metrics_json)
+    if parsed.get("diagnostic_repro") is True:
+        return True
+    note = (attempt.note or "").strip().lower()
+    return note.startswith("repro_")
+
+
 def _trial_to_dict(attempt: VerificationAttempt) -> dict:
     parsed_metrics = _parse_metrics(attempt.metrics_json)
     return {
@@ -101,6 +110,7 @@ def list_trials(
     date_from: date | None = None,
     date_to: date | None = None,
     include_invalid: bool = True,
+    include_repro: bool = False,
     limit: int = 200,
     offset: int = 0,
 ) -> list[dict]:
@@ -124,12 +134,10 @@ def list_trials(
         end_utc = datetime.combine(date_to, time.max, tzinfo=wib).astimezone(timezone.utc)
         q = q.filter(VerificationAttempt.created_at <= end_utc)
 
-    rows = (
-        q.order_by(VerificationAttempt.created_at.desc(), VerificationAttempt.id.desc())
-        .offset(offset)
-        .limit(limit)
-        .all()
-    )
+    rows = q.order_by(VerificationAttempt.created_at.desc(), VerificationAttempt.id.desc()).all()
+    if not include_repro:
+        rows = [row for row in rows if not _is_reproduction_attempt(row)]
+    rows = rows[offset : offset + limit]
     return [_trial_to_dict(row) for row in rows]
 
 
@@ -220,11 +228,13 @@ def _bump_bucket(bucket: dict, key: str, accepted: bool) -> None:
 
 def compute_summary(db: Session) -> dict:
     """Aggregate real stored trials into scenario metrics, breakdown, EER, and matrix check."""
-    trials = (
-        db.query(VerificationAttempt)
+    trials = [
+        row
+        for row in db.query(VerificationAttempt)
         .filter(VerificationAttempt.is_trial.is_(True))
         .all()
-    )
+        if not _is_reproduction_attempt(row)
+    ]
 
     scenarios_out: dict[str, dict] = {}
     by_variant: dict[str, dict] = {}
@@ -433,12 +443,14 @@ def _csv_val(val: object) -> object:
 
 def export_trials_csv(db: Session) -> str:
     """Render stored evaluation trials to a UTF-8 CSV string."""
-    rows = (
-        db.query(VerificationAttempt)
+    rows = [
+        row
+        for row in db.query(VerificationAttempt)
         .filter(VerificationAttempt.is_trial.is_(True))
         .order_by(VerificationAttempt.created_at.asc(), VerificationAttempt.id.asc())
         .all()
-    )
+        if not _is_reproduction_attempt(row)
+    ]
 
     buf = io.StringIO()
     writer = csv.writer(buf)
