@@ -10,6 +10,7 @@
  */
 import { Ionicons } from '@expo/vector-icons';
 import {
+  Image,
   View,
   Text,
   TouchableOpacity,
@@ -134,7 +135,12 @@ export default function HomeScreen() {
           <View style={styles.topBar}>
             <View style={styles.brandGroup}>
               <View style={styles.brandIconBox}>
-                <Ionicons name="scan" size={20} color="#FFFFFF" />
+                <Image
+                  source={require('../../assets/images/pt-hadi-scada-logo.png')}
+                  style={styles.brandLogo}
+                  resizeMode="contain"
+                  accessibilityLabel="Logo PT Hadi Scada Inovasindo"
+                />
               </View>
               <View style={styles.brandTextWrap}>
                 <Text style={styles.companyName} numberOfLines={1}>
@@ -379,10 +385,17 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: Radii.md,
-    backgroundColor: Palette.primary,
+    backgroundColor: Palette.surface,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    padding: 5,
     alignItems: 'center',
     justifyContent: 'center',
-    ...Shadows.primaryButton,
+    ...Shadows.card,
+  },
+  brandLogo: {
+    width: '100%',
+    height: '100%',
   },
   brandTextWrap: {
     flex: 1,

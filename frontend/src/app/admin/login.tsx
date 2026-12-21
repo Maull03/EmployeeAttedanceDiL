@@ -1,5 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import {
+  Image,
   View,
   Text,
   TextInput,
@@ -147,7 +148,12 @@ export default function AdminLoginScreen() {
           {/* Logo / nama app */}
           <View style={styles.header}>
             <View style={styles.logoBadge}>
-              <Ionicons name="shield-checkmark" size={30} color="#FFFFFF" />
+              <Image
+                source={require('../../../assets/images/pt-hadi-scada-logo.png')}
+                style={styles.logoImage}
+                resizeMode="contain"
+                accessibilityLabel="Logo PT Hadi Scada Inovasindo"
+              />
             </View>
             <Text style={styles.appName}>DiL Attendance</Text>
             <View style={styles.subtitlePill}>
@@ -380,11 +386,18 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 20,
-    backgroundColor: Palette.primary,
+    backgroundColor: Palette.surface,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    padding: 8,
     alignItems: 'center',
     justifyContent: 'center',
     marginBottom: 14,
-    ...Shadows.primaryButton,
+    ...Shadows.elevated,
+  },
+  logoImage: {
+    width: '100%',
+    height: '100%',
   },
   appName: {
     fontSize: 26,
