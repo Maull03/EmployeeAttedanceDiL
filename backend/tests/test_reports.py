@@ -205,17 +205,25 @@ def test_monthly_and_daily_reports_multiple_employees_and_missing_checkout(
     assert len(items) == 2
     assert items[0] == {
         "employee_id": emp_a,
+        "employee_code": "K001",
         "full_name": "Andi Pratama",
         "days_present": 2,
         "days_with_checkout": 1,
         "total_work_minutes": 480,
+        "on_time_count": 0,
+        "late_count": 0,
+        "early_departure_count": 0,
     }
     assert items[1] == {
         "employee_id": emp_b,
+        "employee_code": "K002",
         "full_name": "Bela Sari",
         "days_present": 0,
         "days_with_checkout": 0,
         "total_work_minutes": 0,
+        "on_time_count": 0,
+        "late_count": 0,
+        "early_departure_count": 0,
     }
 
     # Empty period with no attendance -> active employees all zero, daily report []

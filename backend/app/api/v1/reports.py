@@ -53,6 +53,7 @@ def export_reports_csv(
     date_from: str | None = Query(default=None),
     date_to: str | None = Query(default=None),
     employee_id: int | None = Query(default=None, ge=1),
+    include_classification: bool = Query(default=False),
     db: Session = Depends(get_db),
     _admin=Depends(require_admin),
 ) -> Response:
@@ -63,6 +64,7 @@ def export_reports_csv(
         date_from=date_from,
         date_to=date_to,
         employee_id=employee_id,
+        include_classification=include_classification,
     )
     return Response(
         content=csv_body,

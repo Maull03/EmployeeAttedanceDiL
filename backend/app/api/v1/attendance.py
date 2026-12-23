@@ -17,7 +17,7 @@ from starlette.requests import ClientDisconnect
 
 from app.core.config import settings
 from app.core.errors import AppError
-from app.core.security import decode_token, require_device_key
+from app.core.security import decode_token, require_kiosk_auth
 from app.db.models import Admin, Employee
 from app.db.session import get_db
 from app.schemas.attendance import (
@@ -29,6 +29,8 @@ from app.schemas.attendance import (
     VerifyResponse,
 )
 from app.services.attendance_service import (
+    classify_check_in,
+    classify_check_out,
     get_today_attendance_summary,
     now_utc,
     record_check_in,
@@ -44,7 +46,7 @@ from app.services.verification import (
     VerificationPipeline,
     VerificationResult,
 )
-from app.services.video import VideoValidationError, validate_video_upload
+from app.services.video import VideoValidationError, infer_video_suffix, validate_video_upload
 
 router = APIRouter(prefix="/attendance", tags=["attendance"])
 logger = logging.getLogger(__name__)
@@ -262,6 +264,8 @@ def _save_debug_clip_if_enabled(
     raw: bytes,
     challenge_kind: str | None,
     scenario: str | None,
+    *,
+    suffix: str = ".mp4",
 ) -> None:
     if settings.APP_ENV.lower() != "dev" or not settings.SAVE_DEBUG_VIDEOS:
         return
@@ -271,7 +275,7 @@ def _save_debug_clip_if_enabled(
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
         kind_tag = challenge_kind or "unknown"
         scen_tag = scenario or "kiosk"
-        (out_dir / f"{stamp}_{kind_tag}_{scen_tag}.mp4").write_bytes(raw)
+        (out_dir / f"{stamp}_{kind_tag}_{scen_tag}{suffix}").write_bytes(raw)
     except OSError as exc:
         logger.warning("Failed to save debug video clip: %s", exc)
 
@@ -284,7 +288,7 @@ def request_challenge(
     authorization: str | None = Header(default=None),
     x_request_id: str | None = Header(default=None),
     db: Session = Depends(get_db),
-    _device=Depends(require_device_key),
+    _kiosk=Depends(require_kiosk_auth),
 ) -> ChallengeResponse:
     """Issue a single-use active liveness challenge for kiosk attendance."""
     req_id = _resolve_request_id(x_request_id)
@@ -347,7 +351,7 @@ async def verify_attendance(
     authorization: str | None = Header(default=None),
     x_request_id: str | None = Header(default=None),
     db: Session = Depends(get_db),
-    _device=Depends(require_device_key),
+    kiosk_session=Depends(require_kiosk_auth),
 ) -> VerifyResponse | Response:
     """Verify uploaded liveness clip without blocking the event loop and record attendance."""
     t_req0 = time.perf_counter()
@@ -407,10 +411,18 @@ async def verify_attendance(
             parsed_note,
         )
     )
-    uses_admin_features = dry_run_bool or is_trial
+    # Allow an admin-activated workstation kiosk session to run plain demo dry_run=true;
+    # evaluation trial metadata and standalone non-session dry_run still require Admin JWT.
+    requires_admin_jwt = is_trial or (dry_run_bool and kiosk_session is None)
 
-    # Trial metadata, dry_run, and force_kind require a verified admin session.
-    admin = _resolve_admin_from_header(authorization, db, strict=uses_admin_features)
+    admin = _resolve_admin_from_header(authorization, db, strict=requires_admin_jwt)
+
+    if not dry_run_bool and not settings.FACE_VERIFICATION_RELEASE_APPROVED:
+        raise AppError(
+            403,
+            "RELEASE_GATE_LOCKED",
+            "Absensi operasional dikunci karena verifikasi wajah belum disetujui rilis (risiko False Acceptance). Gunakan mode demo (dry_run=true).",
+        )
 
     if admin is None:
         client_ip = request.client.host if request.client else "unknown"
@@ -521,7 +533,12 @@ async def verify_attendance(
         )
         return Response(status_code=499, headers={"X-Request-ID": req_id})
 
-    _save_debug_clip_if_enabled(raw, result.challenge_kind, parsed_scenario)
+    _save_debug_clip_if_enabled(
+        raw,
+        result.challenge_kind,
+        parsed_scenario,
+        suffix=infer_video_suffix(video.filename, video.content_type),
+    )
 
     include_debug = settings.APP_ENV.lower() == "dev" or dry_run_bool
     debug_payload = (
@@ -602,6 +619,9 @@ async def verify_attendance(
     if dry_run_bool:
         write_verification_attempt(db, result, **trial_kwargs)
         now = now_utc()
+        preview_in_status = classify_check_in(now) if att_type == "check_in" else None
+        preview_out_status = classify_check_out(now) if att_type == "check_out" else None
+        preview_cls = preview_in_status or preview_out_status
         msg = (
             "Absen masuk berhasil (uji coba)"
             if att_type == "check_in"
@@ -628,6 +648,9 @@ async def verify_attendance(
                 type=att_type,
                 at=to_wib_iso(now) or "",
                 work_date=today_wib(),
+                classification=preview_cls,
+                check_in_status=preview_in_status,
+                check_out_status=preview_out_status,
             ),
             debug=debug_payload,
         )
@@ -697,6 +720,11 @@ async def verify_attendance(
             type=att_type,
             at=to_wib_iso(recorded_at) or "",
             work_date=record.work_date,
+            classification=(
+                record.check_in_status if att_type == "check_in" else record.check_out_status
+            ),  # type: ignore[arg-type]
+            check_in_status=record.check_in_status,  # type: ignore[arg-type]
+            check_out_status=record.check_out_status,  # type: ignore[arg-type]
         ),
         debug=debug_payload,
     )
@@ -705,7 +733,7 @@ async def verify_attendance(
 @router.get("/today", response_model=list[TodayAttendanceItem])
 def get_today_attendance(
     db: Session = Depends(get_db),
-    _device=Depends(require_device_key),
+    _kiosk=Depends(require_kiosk_auth),
 ) -> list[TodayAttendanceItem]:
     """Return today's WIB attendance status for all active employees."""
     rows = get_today_attendance_summary(db)

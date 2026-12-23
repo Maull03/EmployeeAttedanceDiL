@@ -4,6 +4,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Request
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.db.models import Employee
 from app.db.session import SessionLocal
 
@@ -37,4 +38,10 @@ def health(request: Request) -> dict:
             "facenet": facenet_ok,
         },
         "registered_employees": registered,
+        "face_verification_release_approved": settings.FACE_VERIFICATION_RELEASE_APPROVED,
+        "work_schedule": {
+            "timezone": settings.WORK_TIMEZONE,
+            "work_start_time": settings.WORK_START_TIME,
+            "work_end_time": settings.WORK_END_TIME,
+        },
     }

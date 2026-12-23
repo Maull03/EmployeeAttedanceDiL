@@ -15,8 +15,24 @@ import numpy as np
 
 logger = logging.getLogger(__name__)
 
-ALLOWED_VIDEO_EXTENSIONS = {".mp4"}
-ALLOWED_VIDEO_CONTENT_TYPES = {"video/mp4", "application/mp4", "application/octet-stream"}
+ALLOWED_VIDEO_EXTENSIONS = {".mp4", ".webm"}
+ALLOWED_VIDEO_CONTENT_TYPES = {
+    "video/mp4",
+    "application/mp4",
+    "video/webm",
+    "application/octet-stream",
+}
+
+
+def infer_video_suffix(filename: str | None, content_type: str | None) -> str:
+    """Resolve canonical temp-file extension matching the uploaded container format."""
+    ext = Path(filename or "").suffix.lower()
+    if ext == ".webm":
+        return ".webm"
+    mime = (content_type or "").split(";")[0].strip().lower()
+    if mime == "video/webm":
+        return ".webm"
+    return ".mp4"
 
 
 class VideoValidationError(Exception):
@@ -70,13 +86,13 @@ def validate_video_upload(
     if ext and ext not in ALLOWED_VIDEO_EXTENSIONS:
         raise VideoValidationError(
             "VIDEO_UNSUPPORTED",
-            "Format video tidak didukung. Gunakan berkas MP4.",
+            "Format video tidak didukung. Gunakan berkas MP4 atau WebM.",
             415,
         )
     if mime and mime not in ALLOWED_VIDEO_CONTENT_TYPES:
         raise VideoValidationError(
             "VIDEO_UNSUPPORTED",
-            "Tipe media video tidak didukung. Gunakan video/mp4.",
+            "Tipe media video tidak didukung. Gunakan video/mp4 atau video/webm.",
             415,
         )
 
@@ -153,8 +169,10 @@ def decode_video(
     max_side: int = 720,
     sample_every_n: int = 1,
 ) -> DecodedVideo:
-    """Decode an MP4 file into resized RGB frames with monotonic timestamps.
+    """Decode an MP4 or WebM file into resized RGB frames with monotonic timestamps.
 
+    Supports both fixed-FPS MP4 headers and Chromium MediaRecorder WebM containers
+    where OpenCV reports a 1000.0 (or 0.0) container timebase instead of nominal FPS.
     Preserves portrait orientation via OpenCV CAP_PROP_ORIENTATION_AUTO when supported.
     Rejects unreadable, corrupted, too-short, or low-FPS videos with VIDEO_INVALID.
     """
@@ -172,13 +190,8 @@ def decode_video(
             cap.set(cv2.CAP_PROP_ORIENTATION_AUTO, 1)
 
         raw_fps = float(cap.get(cv2.CAP_PROP_FPS) or 0.0)
-        if raw_fps <= 0.0 or raw_fps > 240.0:
-            raise VideoValidationError(
-                "VIDEO_INVALID",
-                "Rekaman tidak valid atau FPS tidak terbaca. Silakan ulangi.",
-                400,
-            )
-        if raw_fps < min_fps:
+        is_vfr_timebase = raw_fps <= 0.0 or raw_fps > 240.0
+        if not is_vfr_timebase and raw_fps < min_fps:
             raise VideoValidationError(
                 "VIDEO_INVALID",
                 "Frame rate video terlalu rendah. Silakan ulangi.",
@@ -189,18 +202,34 @@ def decode_video(
         frames: list[VideoFrame] = []
         frame_index = 0
         last_t = -1.0
+        first_valid_pts: float | None = None
+        last_valid_pts: float | None = None
+        max_raw_frames = int(max_duration_s * 120) + 30
         out_w = 0
         out_h = 0
 
         while True:
+            if is_vfr_timebase and frame_index >= max_raw_frames:
+                break
+
             ok, bgr = cap.read()
             if not ok or bgr is None or bgr.size == 0:
                 break
 
             pos_msec = float(cap.get(cv2.CAP_PROP_POS_MSEC) or 0.0)
-            t_s = pos_msec / 1000.0 if pos_msec > 0.0 else frame_index / raw_fps
-            if t_s <= last_t:
-                t_s = frame_index / raw_fps
+            if is_vfr_timebase:
+                t_s = pos_msec / 1000.0
+                if first_valid_pts is None:
+                    first_valid_pts = t_s
+                if t_s > last_t:
+                    last_valid_pts = t_s
+                elif last_t >= 0.0:
+                    t_s = last_t + 0.001
+                    last_valid_pts = t_s
+            else:
+                t_s = pos_msec / 1000.0 if pos_msec > 0.0 else frame_index / raw_fps
+                if t_s <= last_t:
+                    t_s = frame_index / raw_fps
             last_t = t_s
 
             if t_s > max_duration_s:
@@ -221,8 +250,32 @@ def decode_video(
                 400,
             )
 
-        # Account for variable-frame-rate containers by taking the larger of PTS duration and frame count/fps.
-        measured_duration = max(last_t, frame_index / raw_fps)
+        if is_vfr_timebase:
+            if (
+                frame_index < 2
+                or first_valid_pts is None
+                or last_valid_pts is None
+                or (last_valid_pts - first_valid_pts) <= 0.0
+            ):
+                raise VideoValidationError(
+                    "VIDEO_INVALID",
+                    "Rekaman tidak valid atau timestamp tidak terbaca. Silakan ulangi.",
+                    400,
+                )
+            pts_span = last_valid_pts - first_valid_pts
+            effective_fps = round((frame_index - 1) / pts_span, 2)
+            if effective_fps < min_fps or effective_fps > 240.0:
+                raise VideoValidationError(
+                    "VIDEO_INVALID",
+                    "Frame rate video tidak memenuhi syarat. Silakan ulangi.",
+                    400,
+                )
+            measured_duration = last_t + (1.0 / effective_fps)
+        else:
+            effective_fps = raw_fps
+            # Account for variable-frame-rate containers by taking the larger of PTS duration and frame count/fps.
+            measured_duration = max(last_t, frame_index / raw_fps)
+
         if measured_duration < min_duration_s:
             raise VideoValidationError(
                 "VIDEO_INVALID",
@@ -232,7 +285,7 @@ def decode_video(
 
         return DecodedVideo(
             frames=frames,
-            fps=raw_fps,
+            fps=effective_fps,
             duration_s=measured_duration,
             width=out_w,
             height=out_h,

@@ -7,10 +7,11 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
 
 from app.core.config import settings
 from app.core.errors import register_error_handlers
-from app.db.models import Base
+from app.db.migrations import ensure_additive_schema
 from app.db.session import engine
 from app.services.challenge import ChallengeStore
 from app.services.embedding_cache import EmbeddingCache
@@ -21,7 +22,7 @@ BACKEND_ROOT = Path(__file__).resolve().parent.parent
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    Base.metadata.create_all(bind=engine)
+    ensure_additive_schema(engine)
 
     app.state.detector = None
     app.state.recognizer = None
@@ -81,7 +82,28 @@ async def lifespan(app: FastAPI):
             logger.exception("Error closing FaceLandmarker")
 
 
-def create_app() -> FastAPI:
+def mount_spa_if_built(app: FastAPI, dist_dir: Path) -> None:
+    """Serve built desktop web SPA from the same origin when web/dist exists."""
+    resolved_dist = dist_dir.resolve()
+    index_file = resolved_dist / "index.html"
+    if not index_file.is_file():
+        return
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def serve_spa(full_path: str):
+        if full_path.startswith("api/") or full_path == "api":
+            return JSONResponse(
+                status_code=404,
+                content={"detail": "Endpoint tidak ditemukan.", "code": "NOT_FOUND"},
+            )
+        if full_path:
+            candidate = (resolved_dist / full_path).resolve()
+            if candidate.is_relative_to(resolved_dist) and candidate.is_file():
+                return FileResponse(candidate)
+        return FileResponse(index_file)
+
+
+def create_app(web_dist_dir: Path | None = None) -> FastAPI:
     app = FastAPI(
         title="Attendance Face Recognition API",
         version="0.1.0",
@@ -100,6 +122,9 @@ def create_app() -> FastAPI:
 
     from app.api.v1.router import router
     app.include_router(router)
+
+    dist_path = web_dist_dir if web_dist_dir is not None else BACKEND_ROOT.parent / "web" / "dist"
+    mount_spa_if_built(app, dist_path)
 
     return app
 
