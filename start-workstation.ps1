@@ -17,7 +17,7 @@ $EnvFile = Join-Path $BackendDir ".env"
 $DataDir = Join-Path $BackendDir "data"
 $AppUrl = "http://localhost:$Port"
 
-Write-Host "=== PT Hadi Scada Inovasindo - Employee Attendance Workstation ===" -ForegroundColor Cyan
+Write-Host "=== PT Hadi Scada Inovasindo | Employee Attendance Workstation ===" -ForegroundColor Cyan
 
 # 1. Verify Python virtual environment
 if (-not (Test-Path $VenvPython) -or -not (Test-Path $VenvUvicorn)) {

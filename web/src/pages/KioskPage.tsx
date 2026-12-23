@@ -1,38 +1,65 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Camera, CheckCircle2, LogIn, LogOut, Settings, ShieldAlert, XCircle } from 'lucide-react';
+import { FlaskConical, MonitorCheck, Settings } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { apiRequest, ApiClientError } from '@/api/client';
-import type { ChallengeResponse, VerifyResponse, WorkstationStatus } from '@/api/types';
+import { SHOW_RELEASE_GATE_BANNERS } from '@/components/ReleaseGateBanner';
+import type {
+  ChallengeResponse,
+  TodayAttendanceItem,
+  VerifyResponse,
+  WorkstationStatus,
+} from '@/api/types';
 import { startVideoRecording, type ActiveRecordingHandle } from '@/features/camera/mediaRecorder';
 import { useWorkstationCamera } from '@/features/camera/useWorkstationCamera';
-import { classificationLabel, formatIsoTimeWib, formatWibClock } from '@/lib/format';
+import { KioskCameraStage, type KioskFlowPhase } from '@/features/kiosk/KioskCameraStage';
+import { KioskControlCard } from '@/features/kiosk/KioskControlCard';
+import { KIOSK_REASON_MESSAGES } from '@/features/kiosk/kioskMessages';
+import { formatWibClock } from '@/lib/format';
 
-type FlowPhase = 'idle' | 'challenge' | 'recording' | 'uploading' | 'result';
+export interface KioskPageProps {
+  prepareSeconds?: number;
+  resultAutoCloseSeconds?: number;
+  showReleaseBanner?: boolean;
+}
 
-const CAMERA_STATUS_LABELS: Record<string, { text: string; tone: string }> = {
-  idle: { text: 'Menunggu', tone: 'neutral' },
-  prompt_needed: { text: 'Perlu Izin Kamera', tone: 'warning' },
-  connecting: { text: 'Menghubungkan…', tone: 'info' },
-  ready: { text: 'Siap', tone: 'success' },
-  recording: { text: 'Merekam', tone: 'danger' },
-  disconnected: { text: 'Terputus', tone: 'danger' },
-  permission_denied: { text: 'Izin Ditolak', tone: 'danger' },
-  busy: { text: 'Kamera Sibuk', tone: 'warning' },
-  unavailable: { text: 'Tidak Tersedia', tone: 'danger' },
+const DEFAULT_SCHEDULE = {
+  work_start_time: '08:00',
+  work_end_time: '15:30',
 };
 
-export function KioskPage() {
+export function KioskPage({
+  prepareSeconds = 3,
+  resultAutoCloseSeconds = 4,
+  showReleaseBanner = SHOW_RELEASE_GATE_BANNERS,
+}: KioskPageProps = {}) {
   const camera = useWorkstationCamera(true);
   const [clock, setClock] = useState(() => formatWibClock(new Date()));
   const [attendanceType, setAttendanceType] = useState<'check_in' | 'check_out'>('check_in');
-  const [phase, setPhase] = useState<FlowPhase>('idle');
+  const [phase, setPhase] = useState<KioskFlowPhase>('idle');
   const [challenge, setChallenge] = useState<ChallengeResponse | null>(null);
+  const [prepareCountdown, setPrepareCountdown] = useState(prepareSeconds);
   const [progressPct, setProgressPct] = useState(0);
-  const [elapsedSec, setElapsedSec] = useState(0);
+  const [remainingRecordSec, setRemainingRecordSec] = useState(5);
   const [verifyResult, setVerifyResult] = useState<VerifyResponse | null>(null);
+  const [resultCountdown, setResultCountdown] = useState(resultAutoCloseSeconds);
   const [flowError, setFlowError] = useState<string | null>(null);
+
   const activeRecordingRef = useRef<ActiveRecordingHandle | null>(null);
+  const prepareTimerRef = useRef<number | null>(null);
+  const resultTimerRef = useRef<number | null>(null);
+  const flowCancelledRef = useRef(false);
+
+  const clearTimers = useCallback(() => {
+    if (prepareTimerRef.current !== null) {
+      window.clearInterval(prepareTimerRef.current);
+      prepareTimerRef.current = null;
+    }
+    if (resultTimerRef.current !== null) {
+      window.clearInterval(resultTimerRef.current);
+      resultTimerRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     const id = window.setInterval(() => setClock(formatWibClock(new Date())), 1000);
@@ -41,66 +68,123 @@ export function KioskPage() {
 
   useEffect(() => {
     return () => {
+      flowCancelledRef.current = true;
+      clearTimers();
       activeRecordingRef.current?.cancel();
       activeRecordingRef.current = null;
     };
-  }, []);
+  }, [clearTimers]);
 
-  const { data: wsStatus } = useQuery({
+  const {
+    data: wsStatus,
+    isError: wsError,
+    error: wsErrorObj,
+  } = useQuery({
     queryKey: ['workstation-status'],
-    queryFn: () => apiRequest<WorkstationStatus>('/workstation/status'),
+    queryFn: () =>
+      apiRequest<WorkstationStatus>('/workstation/status', {
+        skipAuth: true,
+        skipUnauthorizedReset: true,
+      }),
     refetchInterval: 30_000,
+    retry: 1,
   });
+
+  const serverState: 'checking' | 'ok' | 'down' = wsStatus
+    ? 'ok'
+    : wsError
+      ? 'down'
+      : 'checking';
+  const serverErrorDetail =
+    wsError && wsErrorObj instanceof Error ? wsErrorObj.message : null;
 
   const isReleaseApproved = wsStatus?.face_verification_release_approved === true;
   const isKioskAuthorized = wsStatus?.kiosk_authorized === true;
-  const camBadge = CAMERA_STATUS_LABELS[camera.status] ?? { text: camera.status, tone: 'neutral' };
+  const workSchedule = wsStatus?.work_schedule ?? DEFAULT_SCHEDULE;
 
-  const resetFlow = () => {
+  const { data: todayRows, refetch: refetchToday } = useQuery({
+    queryKey: ['kiosk-today-attendance'],
+    queryFn: () =>
+      apiRequest<TodayAttendanceItem[]>('/attendance/today', {
+        skipAuth: true,
+        skipUnauthorizedReset: true,
+      }),
+    enabled: serverState === 'ok' && isKioskAuthorized,
+    refetchInterval: 30_000,
+    retry: 1,
+  });
+
+  const todaySummary = useMemo(() => {
+    if (!Array.isArray(todayRows)) return null;
+    const total = todayRows.length;
+    const checkedIn = todayRows.filter((row) => row.check_in_at !== null).length;
+    const checkedOut = todayRows.filter((row) => row.check_out_at !== null).length;
+    return {
+      checkedIn,
+      checkedOut,
+      notCheckedIn: Math.max(0, total - checkedIn),
+    };
+  }, [todayRows]);
+
+  const resetFlow = useCallback(() => {
+    flowCancelledRef.current = true;
+    clearTimers();
     activeRecordingRef.current?.cancel();
     activeRecordingRef.current = null;
     camera.setRecordingActive(false);
     setPhase('idle');
     setChallenge(null);
+    setPrepareCountdown(prepareSeconds);
     setProgressPct(0);
-    setElapsedSec(0);
-    setFlowError(null);
-  };
-
-  const handleStartScan = async () => {
-    if (!camera.stream || camera.status !== 'ready') {
-      setFlowError('Kamera belum siap. Aktifkan kamera terlebih dahulu.');
-      return;
-    }
-    if (!isKioskAuthorized) {
-      setFlowError('Workstation belum diotorisasi. Hubungi Admin untuk mengaktifkan Kiosk.');
-      return;
-    }
-
-    setFlowError(null);
+    setRemainingRecordSec(5);
     setVerifyResult(null);
-    setProgressPct(0);
-    setElapsedSec(0);
-    setPhase('challenge');
+    setResultCountdown(resultAutoCloseSeconds);
+    setFlowError(null);
+  }, [camera, clearTimers, prepareSeconds, resultAutoCloseSeconds]);
 
-    try {
-      // Production sequence: always obtain challenge BEFORE starting MediaRecorder
-      const ch = await apiRequest<ChallengeResponse>('/attendance/challenge', {
-        method: 'POST',
-        body: JSON.stringify({ type: attendanceType }),
-        skipAuth: true,
-        skipUnauthorizedReset: true,
-      });
-      setChallenge(ch);
+  // Auto-return countdown while displaying verification result (ResultView.tsx)
+  useEffect(() => {
+    if (phase !== 'result') return;
+    setResultCountdown(resultAutoCloseSeconds);
+    let remaining = resultAutoCloseSeconds;
+
+    resultTimerRef.current = window.setInterval(() => {
+      remaining -= 1;
+      if (remaining <= 0) {
+        if (resultTimerRef.current !== null) {
+          window.clearInterval(resultTimerRef.current);
+          resultTimerRef.current = null;
+        }
+        resetFlow();
+      } else {
+        setResultCountdown(remaining);
+      }
+    }, 1000);
+
+    return () => {
+      if (resultTimerRef.current !== null) {
+        window.clearInterval(resultTimerRef.current);
+        resultTimerRef.current = null;
+      }
+    };
+  }, [phase, resetFlow, resultAutoCloseSeconds]);
+
+  const executeRecordingAndVerify = useCallback(
+    async (ch: ChallengeResponse) => {
+      if (flowCancelledRef.current || !camera.stream) return;
+
+      const windowSec = Math.min(5, Math.max(2, ch.window_seconds || 5));
+      const durationMs = windowSec * 1000;
+      setRemainingRecordSec(windowSec);
+      setProgressPct(0);
       setPhase('recording');
       camera.setRecordingActive(true);
 
-      const durationMs = Math.min(5000, Math.max(2000, (ch.window_seconds || 5) * 1000));
       const handle = startVideoRecording(camera.stream, {
         durationMs,
         onProgress: (elapsed, total) => {
-          setElapsedSec(elapsed / 1000);
           setProgressPct(Math.min(100, (elapsed / total) * 100));
+          setRemainingRecordSec(Math.max(0, Math.ceil((total - elapsed) / 1000)));
         },
       });
       activeRecordingRef.current = handle;
@@ -108,6 +192,8 @@ export function KioskPage() {
       const clip = await handle.promise;
       activeRecordingRef.current = null;
       camera.setRecordingActive(false);
+      if (flowCancelledRef.current) return;
+
       setPhase('uploading');
 
       const formData = new FormData();
@@ -122,264 +208,207 @@ export function KioskPage() {
         skipAuth: true,
         skipUnauthorizedReset: true,
       });
+
+      if (flowCancelledRef.current) return;
+
+      if (res.reason === 'CHALLENGE_EXPIRED') {
+        setPhase('idle');
+        setChallenge(null);
+        setFlowError(KIOSK_REASON_MESSAGES.CHALLENGE_EXPIRED);
+        return;
+      }
+
       setVerifyResult(res);
       setPhase('result');
-    } catch (err) {
+
+      if (res.status === 'accepted' && isKioskAuthorized) {
+        void refetchToday();
+      }
+    },
+    [camera, isKioskAuthorized, isReleaseApproved, refetchToday],
+  );
+
+  const handleVerifyError = useCallback(
+    (err: unknown) => {
       activeRecordingRef.current = null;
+      clearTimers();
       camera.setRecordingActive(false);
       if (err instanceof Error && err.message === 'RECORDING_CANCELLED') {
         setPhase('idle');
+        setChallenge(null);
         return;
       }
-      if (err instanceof ApiClientError) {
-        setFlowError(err.message);
-      } else if (err instanceof Error) {
+      if (err instanceof ApiClientError || err instanceof Error) {
         setFlowError(err.message);
       } else {
         setFlowError('Terjadi kesalahan saat verifikasi wajah.');
       }
       setPhase('idle');
-    }
-  };
+      setChallenge(null);
+    },
+    [camera, clearTimers],
+  );
 
-  const resultCls = classificationLabel(verifyResult?.attendance?.classification);
+  const handleStartScan = useCallback(async () => {
+    if (!camera.stream || camera.status !== 'ready') {
+      setFlowError('Kamera belum siap. Aktifkan kamera terlebih dahulu.');
+      return;
+    }
+    if (!isKioskAuthorized) {
+      setFlowError(
+        'Workstation belum diotorisasi. Hubungi Admin untuk mengaktifkan Kiosk.',
+      );
+      return;
+    }
+
+    flowCancelledRef.current = false;
+    clearTimers();
+    setFlowError(null);
+    setVerifyResult(null);
+    setProgressPct(0);
+    setPrepareCountdown(prepareSeconds);
+    setPhase('challenge');
+
+    try {
+      // Production sequence: always obtain challenge BEFORE starting MediaRecorder
+      const ch = await apiRequest<ChallengeResponse>('/attendance/challenge', {
+        method: 'POST',
+        body: JSON.stringify({ type: attendanceType }),
+        skipAuth: true,
+        skipUnauthorizedReset: true,
+      });
+
+      if (flowCancelledRef.current) return;
+      setChallenge(ch);
+
+      if (prepareSeconds > 0) {
+        setPhase('preparing');
+        setPrepareCountdown(prepareSeconds);
+        let remaining = prepareSeconds;
+
+        prepareTimerRef.current = window.setInterval(() => {
+          if (flowCancelledRef.current) {
+            clearTimers();
+            return;
+          }
+          remaining -= 1;
+          if (remaining <= 0) {
+            if (prepareTimerRef.current !== null) {
+              window.clearInterval(prepareTimerRef.current);
+              prepareTimerRef.current = null;
+            }
+            void executeRecordingAndVerify(ch).catch(handleVerifyError);
+          } else {
+            setPrepareCountdown(remaining);
+          }
+        }, 1000);
+      } else {
+        await executeRecordingAndVerify(ch);
+      }
+    } catch (err) {
+      handleVerifyError(err);
+    }
+  }, [
+    attendanceType,
+    camera.status,
+    camera.stream,
+    clearTimers,
+    executeRecordingAndVerify,
+    handleVerifyError,
+    isKioskAuthorized,
+    prepareSeconds,
+  ]);
+
+  const handleRepeatScan = useCallback(() => {
+    resetFlow();
+    if (camera.status === 'ready' && isKioskAuthorized && serverState === 'ok') {
+      void handleStartScan();
+    }
+  }, [camera.status, handleStartScan, isKioskAuthorized, resetFlow, serverState]);
 
   return (
-    <div className="kiosk-shell">
-      <section className="kiosk-stage" aria-label="Area Kamera Absensi">
-        <div className="kiosk-stage-top">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span className={`badge badge-${camBadge.tone}`}>{camBadge.text}</span>
-            {camera.selectedDevice && (
-              <span className={`badge ${camera.isLogitech ? 'badge-success' : 'badge-neutral'}`}>
-                {camera.isLogitech ? 'Logitech Terdeteksi' : 'Kamera Standar'}: {camera.selectedDevice.label || 'Webcam'}
+    <div className="kiosk-root">
+      <div className="kiosk-decor-top" aria-hidden="true" />
+      <div className="kiosk-decor-bottom" aria-hidden="true" />
+
+      <div className="kiosk-container">
+        {/* Release Gate / Demo Mode Banner (index.tsx testBanner) — disabled via SHOW_RELEASE_GATE_BANNERS */}
+        {showReleaseBanner && !isReleaseApproved && (
+          <div className="kiosk-mode-banner" data-testid="kiosk-release-warning">
+            <span className="kiosk-mode-banner-title">
+              <FlaskConical size={14} aria-hidden="true" />
+              Mode Demo / Dry-Run Aktif
+            </span>
+            <span className="kiosk-mode-banner-sub">
+              Verifikasi wajah belum disetujui untuk absensi operasional (risiko False Acceptance).
+            </span>
+          </div>
+        )}
+
+        {/* Top Brand Bar (index.tsx topBar) */}
+        <header className="kiosk-topbar">
+          <div className="kiosk-brand">
+            <div className="kiosk-brand-box">
+              <img
+                src="/pt-hadi-scada-logo.png"
+                alt="Logo PT Hadi Scada Inovasindo"
+                className="kiosk-brand-logo"
+              />
+            </div>
+            <div className="kiosk-brand-text">
+              <span className="kiosk-company-name">PT Hadi Scada Inovasindo</span>
+              <span className="kiosk-company-sub">Sistem Absensi Wajah</span>
+            </div>
+          </div>
+
+          <div className="kiosk-topbar-actions">
+            {isKioskAuthorized && wsStatus?.workstation_label && (
+              <span className="kiosk-station-chip">
+                <MonitorCheck size={14} aria-hidden="true" />
+                <span>{wsStatus.workstation_label}</span>
               </span>
             )}
+            <Link to="/admin/login" className="kiosk-admin-pill">
+              <Settings size={15} aria-hidden="true" />
+              <span>Admin</span>
+            </Link>
           </div>
-          <Link to="/admin/login" className="btn btn-sm" style={{ background: 'rgba(255,255,255,0.08)', color: '#fff' }}>
-            <Settings size={14} />
-            Admin
-          </Link>
-        </div>
+        </header>
 
-        <div className="kiosk-video-wrap">
-          <video ref={camera.videoRef} autoPlay playsInline muted className="kiosk-video" />
-          {camera.status === 'ready' || camera.status === 'recording' ? (
-            <div className="face-guide-oval" aria-hidden="true" />
-          ) : null}
+        {/* Desktop Two-Column Kiosk Terminal */}
+        <main className="kiosk-grid">
+          <KioskCameraStage
+            camera={camera}
+            attendanceType={attendanceType}
+            phase={phase}
+            challenge={challenge}
+            prepareCountdown={prepareCountdown}
+            remainingRecordSec={remainingRecordSec}
+            progressPct={progressPct}
+            verifyResult={verifyResult}
+            resultCountdown={resultCountdown}
+            onCancelScan={resetFlow}
+            onRepeatScan={handleRepeatScan}
+            onFinishResult={resetFlow}
+          />
 
-          {camera.status === 'prompt_needed' && (
-            <div className="kiosk-overlay-prompt">
-              <Camera size={44} color="#6ac4b7" />
-              <h2 style={{ margin: 0, fontSize: 22 }}>Aktifkan Webcam Workstation</h2>
-              <p style={{ margin: 0, fontSize: 14, color: 'var(--kiosk-text-muted)', maxWidth: 420 }}>
-                Browser memerlukan satu kali izin kamera untuk mendeteksi webcam Logitech secara otomatis. Tidak meminta akses mikrofon.
-              </p>
-              <button type="button" className="btn btn-primary btn-lg" onClick={() => void camera.activateCamera()}>
-                Aktifkan Kamera
-              </button>
-            </div>
-          )}
-
-          {(camera.status === 'permission_denied' || camera.status === 'disconnected' || camera.status === 'busy' || camera.status === 'unavailable') && (
-            <div className="kiosk-overlay-prompt">
-              <ShieldAlert size={44} color="#ff453a" />
-              <h2 style={{ margin: 0, fontSize: 20 }}>Kamera Belum Dapat Digunakan</h2>
-              <p style={{ margin: 0, fontSize: 14, color: 'var(--kiosk-text-muted)', maxWidth: 440 }}>
-                {camera.errorMessage ?? 'Periksa sambungan webcam USB lalu coba lagi.'}
-              </p>
-              <button type="button" className="btn btn-primary btn-lg" onClick={() => void camera.activateCamera()}>
-                Coba Lagi
-              </button>
-            </div>
-          )}
-
-          {camera.multipleLogitechChoices.length > 1 && camera.status === 'ready' && (
-            <div className="kiosk-challenge-banner">
-              <div style={{ fontSize: 13, marginBottom: 8 }}>Beberapa kamera Logitech terdeteksi. Pilih kamera utama:</div>
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
-                {camera.multipleLogitechChoices.map((d) => (
-                  <button key={d.deviceId} type="button" className="btn btn-secondary btn-sm" onClick={() => void camera.selectDevice(d.deviceId)}>
-                    {d.label || d.deviceId.slice(0, 8)}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {(phase === 'recording' || phase === 'uploading') && challenge && (
-            <div className="kiosk-challenge-banner" data-testid="challenge-banner">
-              <div style={{ fontSize: 18, fontWeight: 700, color: '#6ac4b7' }}>
-                {phase === 'uploading' ? 'Memverifikasi wajah & liveness…' : challenge.instruction}
-              </div>
-              {phase === 'recording' && (
-                <>
-                  <div style={{ fontSize: 13, color: 'var(--kiosk-text-muted)', marginTop: 4 }} className="tabular">
-                    Merekam: {elapsedSec.toFixed(1)} / {challenge.window_seconds || 5} detik
-                  </div>
-                  <div className="kiosk-progress">
-                    <div className="kiosk-progress-bar" style={{ width: `${progressPct}%` }} />
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-        </div>
-      </section>
-
-      <aside className="kiosk-panel" aria-label="Panel Absensi">
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <img
-              src="/pt-hadi-scada-logo.png"
-              alt="PT Hadi Scada Inovasindo"
-              style={{
-                width: 46,
-                height: 46,
-                borderRadius: 12,
-                background: '#ffffff',
-                padding: 5,
-                objectFit: 'contain',
-              }}
-            />
-            <div>
-              <div style={{ fontSize: 16, fontWeight: 700 }}>PT Hadi Scada Inovasindo</div>
-              <div style={{ fontSize: 12, color: 'var(--kiosk-text-muted)' }}>Workstation Absensi Wajah</div>
-            </div>
-          </div>
-
-          <div>
-            <div className="kiosk-clock tabular">{clock.time}</div>
-            <div style={{ fontSize: 14, color: 'var(--kiosk-text-muted)', marginTop: 4 }}>{clock.date} · WIB</div>
-          </div>
-
-          <div
-            style={{
-              padding: '10px 14px',
-              borderRadius: 12,
-              background: 'rgba(255,255,255,0.05)',
-              border: '1px solid var(--kiosk-border)',
-              fontSize: 13,
-              display: 'flex',
-              justifyContent: 'space-between',
-            }}
-          >
-            <span style={{ color: 'var(--kiosk-text-muted)' }}>Jadwal Resmi</span>
-            <strong className="tabular">
-              {wsStatus?.work_schedule.work_start_time ?? '08:00'} – {wsStatus?.work_schedule.work_end_time ?? '15:30'} WIB
-            </strong>
-          </div>
-
-          {!isReleaseApproved && (
-            <div
-              data-testid="kiosk-release-warning"
-              style={{
-                padding: '10px 12px',
-                borderRadius: 12,
-                background: 'rgba(217, 119, 6, 0.16)',
-                border: '1px solid rgba(217, 119, 6, 0.45)',
-                color: '#fcd34d',
-                fontSize: 12,
-                lineHeight: 1.45,
-              }}
-            >
-              <strong>Mode Demo / Dry-Run:</strong> Verifikasi wajah belum disetujui untuk absensi operasional (risiko False Acceptance).
-            </div>
-          )}
-
-          {!isKioskAuthorized && (
-            <div
-              style={{
-                padding: '10px 12px',
-                borderRadius: 12,
-                background: 'rgba(255, 69, 58, 0.16)',
-                border: '1px solid rgba(255, 69, 58, 0.45)',
-                color: '#fca5a5',
-                fontSize: 12,
-                lineHeight: 1.45,
-              }}
-            >
-              Workstation ini belum diotorisasi. Silakan login Admin &rarr; menu <strong>Workstation</strong> &rarr; klik <em>Aktifkan Kiosk Browser Ini</em>.
-            </div>
-          )}
-
-          <div className="kiosk-toggle" role="tablist" aria-label="Pilih tipe absensi">
-            <button
-              type="button"
-              className={attendanceType === 'check_in' ? 'active' : ''}
-              disabled={phase === 'recording' || phase === 'uploading'}
-              onClick={() => setAttendanceType('check_in')}
-            >
-              <LogIn size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-              Masuk
-            </button>
-            <button
-              type="button"
-              className={attendanceType === 'check_out' ? 'active' : ''}
-              disabled={phase === 'recording' || phase === 'uploading'}
-              onClick={() => setAttendanceType('check_out')}
-            >
-              <LogOut size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-              Pulang
-            </button>
-          </div>
-
-          {flowError && (
-            <div className="kiosk-result-box kiosk-result-rejected" role="alert" style={{ fontSize: 13 }}>
-              {flowError}
-            </div>
-          )}
-
-          {phase === 'result' && verifyResult && (
-            <div
-              className={`kiosk-result-box ${verifyResult.status === 'accepted' ? 'kiosk-result-accepted' : 'kiosk-result-rejected'}`}
-              data-testid="verify-result"
-            >
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: 16 }}>
-                {verifyResult.status === 'accepted' ? (
-                  <CheckCircle2 size={20} color="#30d158" />
-                ) : (
-                  <XCircle size={20} color="#ff453a" />
-                )}
-                {verifyResult.message}
-              </div>
-              {verifyResult.status === 'accepted' && verifyResult.employee && (
-                <div style={{ marginTop: 10, fontSize: 13, display: 'flex', flexDirection: 'column', gap: 4 }}>
-                  <div>
-                    <strong>{verifyResult.employee.full_name}</strong> ({verifyResult.employee.employee_code})
-                  </div>
-                  <div className="tabular" style={{ color: 'var(--kiosk-text-muted)' }}>
-                    {formatIsoTimeWib(verifyResult.attendance?.at)}
-                  </div>
-                  {verifyResult.attendance?.classification && (
-                    <div style={{ marginTop: 4 }}>
-                      <span className={`badge badge-${resultCls.tone}`}>{resultCls.text}</span>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {phase === 'recording' || phase === 'challenge' ? (
-            <button type="button" className="btn btn-danger btn-lg" onClick={resetFlow}>
-              Batalkan
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn btn-primary btn-lg"
-              disabled={camera.status !== 'ready' || !isKioskAuthorized || phase === 'uploading'}
-              onClick={() => void handleStartScan()}
-            >
-              <Camera size={18} />
-              {phase === 'uploading' ? 'Memproses…' : `Mulai Pindai (${attendanceType === 'check_in' ? 'Masuk' : 'Pulang'})`}
-            </button>
-          )}
-        </div>
-      </aside>
+          <KioskControlCard
+            clock={clock}
+            serverState={serverState}
+            serverErrorDetail={serverErrorDetail}
+            workSchedule={workSchedule}
+            isKioskAuthorized={isKioskAuthorized}
+            todaySummary={todaySummary}
+            attendanceType={attendanceType}
+            onSelectAttendanceType={setAttendanceType}
+            phase={phase}
+            cameraReady={camera.status === 'ready'}
+            flowError={flowError}
+            onStartScan={() => void handleStartScan()}
+            onCancelScan={resetFlow}
+          />
+        </main>
+      </div>
     </div>
   );
 }

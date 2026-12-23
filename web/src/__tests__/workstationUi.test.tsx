@@ -6,6 +6,7 @@ import { apiRequest } from '@/api/client';
 import { useAuthStore } from '@/store/authStore';
 import { classificationLabel } from '@/lib/format';
 import { AdminLayout } from '@/components/AdminLayout';
+import { ReleaseGateBanner } from '@/components/ReleaseGateBanner';
 import { KioskPage } from '@/pages/KioskPage';
 
 function wrapWithQuery(ui: React.ReactElement, initialPath = '/') {
@@ -38,7 +39,7 @@ describe('Workstation API auth, release gate, and classifications', () => {
     expect(sentHeaders['X-Workstation-Client']).toBe('web');
   });
 
-  it('renders release gate warning banner in Admin layout when release is not approved', async () => {
+  it('hides release gate banner in Admin layout by default while keeping component reusable', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -63,12 +64,16 @@ describe('Workstation API auth, release gate, and classifications', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('release-gate-banner')).toBeInTheDocument();
+      expect(screen.getByText('Dash Content')).toBeInTheDocument();
     });
+    expect(screen.queryByTestId('release-gate-banner')).not.toBeInTheDocument();
+
+    render(<ReleaseGateBanner enabled />);
+    expect(screen.getByTestId('release-gate-banner')).toBeInTheDocument();
     expect(screen.getByText(/FACE_VERIFICATION_RELEASE_APPROVED=false/i)).toBeInTheDocument();
   });
 
-  it('shows Aktifkan Kamera prompt and demo warning on Kiosk', async () => {
+  it('shows Aktifkan Kamera prompt and hides demo banner by default on Kiosk', async () => {
     Object.defineProperty(navigator, 'mediaDevices', {
       configurable: true,
       value: {
@@ -95,8 +100,8 @@ describe('Workstation API auth, release gate, and classifications', () => {
     wrapWithQuery(<KioskPage />, '/kiosk');
     await waitFor(() => {
       expect(screen.getByText('Aktifkan Kamera')).toBeInTheDocument();
-      expect(screen.getByTestId('kiosk-release-warning')).toBeInTheDocument();
     });
+    expect(screen.queryByTestId('kiosk-release-warning')).not.toBeInTheDocument();
   });
 
   it('formats ON_TIME, LATE, and EARLY_DEPARTURE schedule badges', () => {
