@@ -4,6 +4,7 @@ import {
   View,
   type ViewProps,
 } from 'react-native';
+import { Palette, Radii, Shadows } from '@/constants/theme';
 
 interface CardProps extends ViewProps {
   children: React.ReactNode;
@@ -19,15 +20,11 @@ export function Card({ children, style, ...rest }: CardProps) {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 12,
-    padding: 16,
-    // Android shadow
-    elevation: 3,
-    // iOS shadow
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
+    backgroundColor: Palette.surface,
+    borderRadius: Radii.lg,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    ...Shadows.card,
   },
 });

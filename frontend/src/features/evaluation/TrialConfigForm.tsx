@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import {
   View,
   Text,
@@ -8,6 +9,7 @@ import {
 } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 
+import { Palette, Radii, Shadows } from '@/constants/theme';
 import { useTestModeStore, type TestModeConfig } from '@/store/testMode';
 import { getEmployees } from '@/api/employees';
 import type {
@@ -16,6 +18,8 @@ import type {
   EvaluationLighting,
   EvaluationDistance,
 } from '@/api/types';
+
+type IoniconName = keyof typeof Ionicons.glyphMap;
 
 const SCENARIOS: EvaluationScenario[] = ['REAL', 'PRINT', 'SCREEN'];
 const VARIANTS: Record<EvaluationScenario, EvaluationVariant[]> = {
@@ -40,9 +44,9 @@ const VARIANT_LABEL: Record<EvaluationVariant, string> = {
   PHOTO: 'Foto di Layar',
   VIDEO: 'Video di Layar',
 };
-const LIGHTING_LABEL: Record<EvaluationLighting, string> = {
-  BRIGHT: '☀ Terang',
-  DIM: '🌑 Redup',
+const LIGHTING_LABEL: Record<EvaluationLighting, { label: string; icon: IoniconName }> = {
+  BRIGHT: { label: 'Terang', icon: 'sunny-outline' },
+  DIM: { label: 'Redup', icon: 'moon-outline' },
 };
 const FORCE_KIND_LABEL: Record<string, string> = {
   '': 'Acak (server)',
@@ -67,97 +71,101 @@ export function TrialConfigForm() {
 
   return (
     <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-      {/* Skenario */}
-      <FieldLabel>Skenario</FieldLabel>
-      <OptionRow>
-        {SCENARIOS.map((s) => (
-          <ChipButton
-            key={s}
-            label={SCENARIO_LABEL[s]}
-            active={config.scenario === s}
-            onPress={() => handleScenarioChange(s)}
-          />
-        ))}
-      </OptionRow>
+      <View style={styles.card}>
+        {/* Skenario */}
+        <FieldLabel>Skenario</FieldLabel>
+        <OptionRow>
+          {SCENARIOS.map((s) => (
+            <ChipButton
+              key={s}
+              label={SCENARIO_LABEL[s]}
+              active={config.scenario === s}
+              onPress={() => handleScenarioChange(s)}
+            />
+          ))}
+        </OptionRow>
 
-      {/* Varian */}
-      <FieldLabel>Varian</FieldLabel>
-      <OptionRow>
-        {availableVariants.map((v) => (
-          <ChipButton
-            key={v}
-            label={VARIANT_LABEL[v]}
-            active={config.variant === v}
-            onPress={() => setConfig({ variant: v })}
-          />
-        ))}
-      </OptionRow>
+        {/* Varian */}
+        <FieldLabel>Varian</FieldLabel>
+        <OptionRow>
+          {availableVariants.map((v) => (
+            <ChipButton
+              key={v}
+              label={VARIANT_LABEL[v]}
+              active={config.variant === v}
+              onPress={() => setConfig({ variant: v })}
+            />
+          ))}
+        </OptionRow>
 
-      {/* Pencahayaan */}
-      <FieldLabel>Pencahayaan</FieldLabel>
-      <OptionRow>
-        {LIGHTINGS.map((l) => (
-          <ChipButton
-            key={l}
-            label={LIGHTING_LABEL[l]}
-            active={config.lighting === l}
-            onPress={() => setConfig({ lighting: l })}
-          />
-        ))}
-      </OptionRow>
+        {/* Pencahayaan */}
+        <FieldLabel>Pencahayaan</FieldLabel>
+        <OptionRow>
+          {LIGHTINGS.map((l) => (
+            <ChipButton
+              key={l}
+              icon={LIGHTING_LABEL[l].icon}
+              label={LIGHTING_LABEL[l].label}
+              active={config.lighting === l}
+              onPress={() => setConfig({ lighting: l })}
+            />
+          ))}
+        </OptionRow>
 
-      {/* Jarak */}
-      <FieldLabel>Jarak (cm)</FieldLabel>
-      <OptionRow>
-        {DISTANCES.map((d) => (
-          <ChipButton
-            key={d}
-            label={`${d} cm`}
-            active={config.distance_cm === d}
-            onPress={() => setConfig({ distance_cm: d })}
-          />
-        ))}
-      </OptionRow>
+        {/* Jarak */}
+        <FieldLabel>Jarak (cm)</FieldLabel>
+        <OptionRow>
+          {DISTANCES.map((d) => (
+            <ChipButton
+              key={d}
+              label={`${d} cm`}
+              active={config.distance_cm === d}
+              onPress={() => setConfig({ distance_cm: d })}
+            />
+          ))}
+        </OptionRow>
 
-      {/* Jenis challenge (force_kind) */}
-      <FieldLabel>Jenis Challenge</FieldLabel>
-      <OptionRow>
-        {FORCE_KINDS.map((k) => (
-          <ChipButton
-            key={k ?? 'auto'}
-            label={FORCE_KIND_LABEL[k ?? '']}
-            active={config.force_kind === k}
-            onPress={() => setConfig({ force_kind: k })}
-          />
-        ))}
-      </OptionRow>
+        {/* Jenis challenge (force_kind) */}
+        <FieldLabel>Jenis Challenge</FieldLabel>
+        <OptionRow>
+          {FORCE_KINDS.map((k) => (
+            <ChipButton
+              key={k ?? 'auto'}
+              label={FORCE_KIND_LABEL[k ?? '']}
+              active={config.force_kind === k}
+              onPress={() => setConfig({ force_kind: k })}
+            />
+          ))}
+        </OptionRow>
 
-      {/* Subjek karyawan */}
-      <FieldLabel>Subjek Karyawan</FieldLabel>
-      <View style={styles.empList}>
-        {(employees ?? []).map((emp) => (
-          <ChipButton
-            key={emp.id}
-            label={emp.full_name}
-            active={config.subject_employee_id === emp.id}
-            onPress={() => setConfig({ subject_employee_id: emp.id })}
-          />
-        ))}
-        {!employees?.length && (
-          <Text style={styles.noEmp}>Belum ada karyawan terdaftar.</Text>
-        )}
+        {/* Subjek karyawan */}
+        <FieldLabel>Subjek Karyawan</FieldLabel>
+        <View style={styles.empList}>
+          {(employees ?? []).map((emp) => (
+            <ChipButton
+              key={emp.id}
+              label={emp.full_name}
+              active={config.subject_employee_id === emp.id}
+              onPress={() => setConfig({ subject_employee_id: emp.id })}
+            />
+          ))}
+          {!employees?.length && (
+            <Text style={styles.noEmp}>Belum ada karyawan terdaftar.</Text>
+          )}
+        </View>
+
+        {/* Catatan */}
+        <FieldLabel>Catatan (opsional)</FieldLabel>
+        <TextInput
+          style={styles.noteInput}
+          value={config.note}
+          onChangeText={(t) => setConfig({ note: t })}
+          placeholder="Mis: kondisi pencahayaan khusus…"
+          placeholderTextColor={Palette.textSubtle}
+          multiline
+          numberOfLines={2}
+        />
       </View>
-
-      {/* Catatan */}
-      <FieldLabel>Catatan (opsional)</FieldLabel>
-      <TextInput
-        style={styles.noteInput}
-        value={config.note}
-        onChangeText={(t) => setConfig({ note: t })}
-        placeholder="Mis: kondisi pencahayaan khusus…"
-        multiline
-        numberOfLines={2}
-      />
     </ScrollView>
   );
 }
@@ -171,10 +179,12 @@ function OptionRow({ children }: { children: React.ReactNode }) {
 }
 
 function ChipButton({
+  icon,
   label,
   active,
   onPress,
 }: {
+  icon?: IoniconName;
   label: string;
   active: boolean;
   onPress: () => void;
@@ -183,8 +193,15 @@ function ChipButton({
     <TouchableOpacity
       style={[styles.chip, active && styles.chipActive]}
       onPress={onPress}
-      activeOpacity={0.75}
+      activeOpacity={0.8}
     >
+      {icon && (
+        <Ionicons
+          name={icon}
+          size={14}
+          color={active ? Palette.textInverse : Palette.textSecondary}
+        />
+      )}
       <Text style={[styles.chipText, active && styles.chipTextActive]}>{label}</Text>
     </TouchableOpacity>
   );
@@ -192,37 +209,57 @@ function ChipButton({
 
 const styles = StyleSheet.create({
   scroll: { flex: 1 },
-  content: { padding: 16, gap: 8 },
+  content: { paddingHorizontal: 16, paddingBottom: 112 },
+  card: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
+    backgroundColor: Palette.surface,
+    borderRadius: Radii.xl,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    gap: 6,
+    ...Shadows.card,
+  },
   fieldLabel: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '700',
-    color: '#374151',
+    color: Palette.textSecondary,
     marginTop: 10,
     marginBottom: 4,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
   },
   optionRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    borderRadius: 20,
-    borderWidth: 1.5,
-    borderColor: '#d1d5db',
-    backgroundColor: '#f9fafb',
+    borderRadius: Radii.pill,
+    borderWidth: 1,
+    borderColor: Palette.borderStrong,
+    backgroundColor: Palette.surfaceMuted,
   },
-  chipActive: { borderColor: '#2563eb', backgroundColor: '#eff6ff' },
-  chipText: { fontSize: 13, color: '#6b7280', fontWeight: '600' },
-  chipTextActive: { color: '#2563eb' },
+  chipActive: {
+    borderColor: Palette.primary,
+    backgroundColor: Palette.primary,
+  },
+  chipText: { fontSize: 13, color: Palette.textSecondary, fontWeight: '600' },
+  chipTextActive: { color: Palette.textInverse },
   empList: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  noEmp: { fontSize: 13, color: '#9ca3af' },
+  noEmp: { fontSize: 13, color: Palette.textSubtle },
   noteInput: {
     borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 8,
-    padding: 10,
+    borderColor: Palette.borderStrong,
+    borderRadius: Radii.md,
+    padding: 12,
     fontSize: 14,
-    color: '#111827',
-    backgroundColor: '#f9fafb',
-    minHeight: 60,
+    color: Palette.textPrimary,
+    backgroundColor: Palette.surfaceMuted,
+    minHeight: 68,
     textAlignVertical: 'top',
   },
 });

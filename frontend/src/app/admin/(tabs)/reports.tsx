@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import {
   View,
   Text,
@@ -7,13 +8,15 @@ import {
   FlatList,
   ActivityIndicator,
   Alert,
+  StatusBar,
 } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useMemo } from 'react';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
 import { getMonthlyReport, getAttendanceReport, downloadMonthlyCSV } from '@/api/reports';
+import { Palette, Radii, Shadows } from '@/constants/theme';
 import { MonthPicker } from '@/features/reports/MonthPicker';
 import { MonthlyList } from '@/features/reports/MonthlyList';
 import { currentMonthWIB, formatWIBClock } from '@/lib/time';
@@ -78,23 +81,77 @@ export default function ReportsScreen() {
     }
   }, [month]);
 
+  // ── KPI Summary Metrics ─────────────────────────────────────
+  const kpi = useMemo(() => {
+    const rows = monthly ?? [];
+    const totalEmployees = rows.length;
+    const totalPresent = rows.reduce((sum, r) => sum + r.days_present, 0);
+    const totalCheckout = rows.reduce((sum, r) => sum + r.days_with_checkout, 0);
+    const totalMinutes = rows.reduce((sum, r) => sum + r.total_work_minutes, 0);
+    const totalHours = Math.floor(totalMinutes / 60);
+    return { totalEmployees, totalPresent, totalCheckout, totalHours };
+  }, [monthly]);
+
+  const kpiGrid = (
+    <View style={styles.kpiGrid}>
+      <KpiCard
+        icon="people-outline"
+        iconColor={Palette.primary}
+        iconBg={Palette.primarySoft}
+        value={String(kpi.totalEmployees)}
+        label="Karyawan"
+      />
+      <KpiCard
+        icon="checkmark-done-outline"
+        iconColor={Palette.success}
+        iconBg={Palette.successSoft}
+        value={String(kpi.totalPresent)}
+        label="Total Hadir"
+      />
+      <KpiCard
+        icon="exit-outline"
+        iconColor={Palette.info}
+        iconBg={Palette.infoSoft}
+        value={String(kpi.totalCheckout)}
+        label="Checkout"
+      />
+      <KpiCard
+        icon="time-outline"
+        iconColor={Palette.secondary}
+        iconBg={Palette.secondarySoft}
+        value={`${kpi.totalHours}j`}
+        label="Jam Kerja"
+      />
+    </View>
+  );
+
   return (
     <View style={styles.container}>
+      <StatusBar barStyle="dark-content" />
+
       {/* ── Header ──────────────────────────────────────── */}
       <View style={styles.header}>
-        <Text style={styles.title}>Rekap Kehadiran</Text>
-        <TouchableOpacity
-          style={[styles.exportBtn, isExporting && styles.btnDisabled]}
-          onPress={handleExportCSV}
-          disabled={isExporting}
-          activeOpacity={0.8}
-        >
-          {isExporting ? (
-            <ActivityIndicator size="small" color="#2563eb" />
-          ) : (
-            <Text style={styles.exportBtnText}>↓ CSV</Text>
-          )}
-        </TouchableOpacity>
+        <View style={styles.headerInner}>
+          <View>
+            <Text style={styles.title}>Rekap Kehadiran</Text>
+            <Text style={styles.headerSub}>Ringkasan & log absensi bulanan</Text>
+          </View>
+          <TouchableOpacity
+            style={[styles.exportBtn, isExporting && styles.btnDisabled]}
+            onPress={handleExportCSV}
+            disabled={isExporting}
+            activeOpacity={0.8}
+          >
+            {isExporting ? (
+              <ActivityIndicator size="small" color={Palette.primary} />
+            ) : (
+              <View style={styles.exportContent}>
+                <Ionicons name="download-outline" size={15} color={Palette.primary} />
+                <Text style={styles.exportBtnText}>CSV</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+        </View>
       </View>
 
       {/* ── Pemilih bulan ───────────────────────────────── */}
@@ -103,11 +160,14 @@ export default function ReportsScreen() {
       {/* ── Konten ─────────────────────────────────────── */}
       {loadingMonthly ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color="#2563eb" />
+          <ActivityIndicator size="large" color={Palette.primary} />
           <Text style={styles.loadingText}>Memuat rekap…</Text>
         </View>
       ) : errorMonthly ? (
         <View style={styles.center}>
+          <View style={styles.errorIconWrap}>
+            <Ionicons name="alert-circle-outline" size={28} color={Palette.danger} />
+          </View>
           <Text style={styles.errorText}>Gagal memuat data rekap.</Text>
           <TouchableOpacity style={styles.retryBtn} onPress={() => refetchMonthly()}>
             <Text style={styles.retryText}>Coba Lagi</Text>
@@ -117,6 +177,7 @@ export default function ReportsScreen() {
         <MonthlyList
           data={monthly ?? []}
           onSelectEmployee={setSelectedEmployee}
+          listHeader={kpiGrid}
         />
       )}
 
@@ -129,21 +190,24 @@ export default function ReportsScreen() {
       >
         <View style={styles.modal}>
           <View style={styles.modalHeader}>
-            <Text style={styles.modalTitle} numberOfLines={1}>
-              {selectedEmployee?.full_name}
-            </Text>
+            <View style={styles.modalTitleWrap}>
+              <Text style={styles.modalTitle} numberOfLines={1}>
+                {selectedEmployee?.full_name}
+              </Text>
+              <Text style={styles.modalSub}>Log kehadiran · {month}</Text>
+            </View>
             <TouchableOpacity
               onPress={() => setSelectedEmployee(null)}
               style={styles.closeBtn}
               activeOpacity={0.7}
             >
-              <Text style={styles.closeBtnText}>✕</Text>
+              <Ionicons name="close" size={18} color={Palette.textSecondary} />
             </TouchableOpacity>
           </View>
 
           {loadingDetail ? (
             <View style={styles.center}>
-              <ActivityIndicator size="large" color="#2563eb" />
+              <ActivityIndicator size="large" color={Palette.primary} />
             </View>
           ) : (
             <FlatList
@@ -151,13 +215,40 @@ export default function ReportsScreen() {
               keyExtractor={(item) => item.work_date}
               contentContainerStyle={styles.detailList}
               ListEmptyComponent={
-                <Text style={styles.emptyDetail}>Tidak ada catatan absensi.</Text>
+                <View style={styles.emptyModal}>
+                  <Ionicons name="calendar-clear-outline" size={30} color={Palette.textSubtle} />
+                  <Text style={styles.emptyDetail}>Tidak ada catatan absensi.</Text>
+                </View>
               }
               renderItem={({ item }) => <DailyRow item={item} />}
             />
           )}
         </View>
       </Modal>
+    </View>
+  );
+}
+
+function KpiCard({
+  icon,
+  iconColor,
+  iconBg,
+  value,
+  label,
+}: {
+  icon: keyof typeof Ionicons.glyphMap;
+  iconColor: string;
+  iconBg: string;
+  value: string;
+  label: string;
+}) {
+  return (
+    <View style={styles.kpiCard}>
+      <View style={[styles.kpiIconBox, { backgroundColor: iconBg }]}>
+        <Ionicons name={icon} size={18} color={iconColor} />
+      </View>
+      <Text style={styles.kpiValue}>{value}</Text>
+      <Text style={styles.kpiLabel}>{label}</Text>
     </View>
   );
 }
@@ -177,34 +268,67 @@ function DailyRow({ item }: { item: AttendanceReportItem }) {
         <Text style={styles.dailyDateText}>{item.work_date.slice(8)}</Text>
         <Text style={styles.dailyMonthText}>{item.work_date.slice(5, 7)}</Text>
       </View>
+
       <View style={styles.dailyInfo}>
+        <View style={styles.dailyTopLine}>
+          <View style={styles.durationWrap}>
+            <Ionicons name="time-outline" size={13} color={Palette.textMuted} />
+            <Text style={styles.dailyDuration}>{formatDuration(item.duration_minutes)}</Text>
+          </View>
+          <View
+            style={[
+              styles.dailyStatusPill,
+              hasCheckout ? styles.dailyComplete : styles.dailyPending,
+            ]}
+          >
+            <Text
+              style={[
+                styles.dailyStatusText,
+                { color: hasCheckout ? Palette.success : Palette.warning },
+              ]}
+            >
+              {hasCheckout ? 'Selesai' : 'Belum Pulang'}
+            </Text>
+          </View>
+        </View>
+
         <View style={styles.dailyTimes}>
-          <TimeChip label="Masuk" value={formatWIBClock(item.check_in_at)} color="#16a34a" />
           <TimeChip
+            icon="enter-outline"
+            label="Masuk"
+            value={formatWIBClock(item.check_in_at)}
+            color={Palette.success}
+            bg={Palette.successSoft}
+          />
+          <TimeChip
+            icon="exit-outline"
             label="Pulang"
             value={formatWIBClock(item.check_out_at)}
-            color={hasCheckout ? '#2563eb' : '#9ca3af'}
+            color={hasCheckout ? Palette.primary : Palette.textMuted}
+            bg={hasCheckout ? Palette.primarySoft : Palette.surfaceMuted}
           />
         </View>
-        <Text style={styles.dailyDuration}>
-          {formatDuration(item.duration_minutes)}
-        </Text>
       </View>
     </View>
   );
 }
 
 function TimeChip({
+  icon,
   label,
   value,
   color,
+  bg,
 }: {
+  icon: keyof typeof Ionicons.glyphMap;
   label: string;
   value: string;
   color: string;
+  bg: string;
 }) {
   return (
-    <View style={styles.chip}>
+    <View style={[styles.chip, { backgroundColor: bg }]}>
+      <Ionicons name={icon} size={13} color={color} />
       <Text style={[styles.chipLabel, { color }]}>{label}</Text>
       <Text style={styles.chipValue}>{value}</Text>
     </View>
@@ -212,87 +336,213 @@ function TimeChip({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f6fa' },
+  container: { flex: 1, backgroundColor: Palette.canvas },
   header: {
+    backgroundColor: Palette.surface,
+    paddingHorizontal: 16,
+    paddingTop: 52,
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: Palette.border,
+  },
+  headerInner: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 56,
-    paddingBottom: 12,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
   },
-  title: { fontSize: 22, fontWeight: '700', color: '#111827' },
+  title: { fontSize: 22, fontWeight: '800', color: Palette.textPrimary, letterSpacing: -0.3 },
+  headerSub: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: Palette.textMuted,
+    marginTop: 2,
+  },
   exportBtn: {
-    borderWidth: 1.5,
-    borderColor: '#2563eb',
-    borderRadius: 8,
+    backgroundColor: Palette.primarySoft,
+    borderWidth: 1,
+    borderColor: Palette.primaryBorder,
+    borderRadius: Radii.pill,
     paddingHorizontal: 14,
-    paddingVertical: 7,
-    minWidth: 60,
+    paddingVertical: 8,
+    minWidth: 74,
     alignItems: 'center',
   },
-  exportBtnText: { color: '#2563eb', fontWeight: '700', fontSize: 13 },
+  exportContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  exportBtnText: { color: Palette.primary, fontWeight: '700', fontSize: 13 },
   btnDisabled: { opacity: 0.6 },
+  // ── KPI Summary Grid ──
+  kpiGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginBottom: 16,
+  },
+  kpiCard: {
+    flex: 1,
+    minWidth: '46%',
+    backgroundColor: Palette.surface,
+    borderRadius: Radii.lg,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    ...Shadows.card,
+  },
+  kpiIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 10,
+  },
+  kpiValue: {
+    fontSize: 22,
+    fontWeight: '800',
+    color: Palette.textPrimary,
+    fontVariant: ['tabular-nums'],
+    letterSpacing: -0.4,
+  },
+  kpiLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Palette.textMuted,
+    marginTop: 2,
+  },
   center: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 12, padding: 24 },
-  loadingText: { color: '#6b7280', fontSize: 14 },
-  errorText: { color: '#dc2626', fontSize: 15, textAlign: 'center' },
+  errorIconWrap: {
+    width: 52,
+    height: 52,
+    borderRadius: 26,
+    backgroundColor: Palette.dangerSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  loadingText: { color: Palette.textMuted, fontSize: 14 },
+  errorText: { color: Palette.danger, fontSize: 15, textAlign: 'center', fontWeight: '600' },
   retryBtn: {
-    backgroundColor: '#2563eb',
-    borderRadius: 8,
+    backgroundColor: Palette.primary,
+    borderRadius: Radii.md,
     paddingVertical: 10,
     paddingHorizontal: 24,
   },
-  retryText: { color: '#fff', fontWeight: '600', fontSize: 15 },
+  retryText: { color: '#fff', fontWeight: '700', fontSize: 14 },
   // ── Modal ──
-  modal: { flex: 1, backgroundColor: '#f5f6fa' },
+  modal: { flex: 1, backgroundColor: Palette.canvas },
   modalHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
+    paddingHorizontal: 18,
     paddingTop: 20,
     paddingBottom: 14,
-    backgroundColor: '#fff',
+    backgroundColor: Palette.surface,
     borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
+    borderBottomColor: Palette.border,
   },
-  modalTitle: { fontSize: 18, fontWeight: '700', color: '#111827', flex: 1 },
+  modalTitleWrap: { flex: 1 },
+  modalTitle: { fontSize: 18, fontWeight: '800', color: Palette.textPrimary },
+  modalSub: { fontSize: 12, color: Palette.textMuted, marginTop: 2 },
   closeBtn: {
-    padding: 6,
-    borderRadius: 20,
-    backgroundColor: '#f3f4f6',
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: Palette.surfaceMuted,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    alignItems: 'center',
+    justifyContent: 'center',
     marginLeft: 12,
   },
-  closeBtnText: { fontSize: 16, color: '#374151' },
-  detailList: { padding: 16, gap: 10 },
-  emptyDetail: { textAlign: 'center', color: '#6b7280', fontSize: 14, marginTop: 32 },
+  detailList: {
+    padding: 16,
+    gap: 10,
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
+  },
+  emptyModal: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 48,
+    gap: 8,
+  },
+  emptyDetail: { textAlign: 'center', color: Palette.textMuted, fontSize: 14 },
   // ── Daily row ──
   dailyRow: {
     flexDirection: 'row',
-    backgroundColor: '#fff',
-    borderRadius: 10,
-    padding: 12,
-    gap: 12,
-    elevation: 1,
-    shadowColor: '#000',
-    shadowOpacity: 0.04,
-    shadowOffset: { width: 0, height: 1 },
-    shadowRadius: 3,
+    backgroundColor: Palette.surface,
+    borderRadius: Radii.lg,
+    padding: 14,
+    gap: 14,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    alignItems: 'center',
+    ...Shadows.card,
   },
   dailyDate: {
-    width: 36,
+    width: 48,
+    height: 54,
+    borderRadius: Radii.md,
+    backgroundColor: Palette.primarySoft,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dailyDateText: { fontSize: 20, fontWeight: '800', color: '#111827' },
-  dailyMonthText: { fontSize: 11, color: '#6b7280' },
-  dailyInfo: { flex: 1, gap: 4 },
-  dailyTimes: { flexDirection: 'row', gap: 10 },
-  dailyDuration: { fontSize: 12, color: '#6b7280' },
-  chip: { gap: 1 },
-  chipLabel: { fontSize: 10, fontWeight: '700' },
-  chipValue: { fontSize: 14, fontWeight: '600', color: '#111827' },
+  dailyDateText: {
+    fontSize: 19,
+    fontWeight: '800',
+    color: Palette.primary,
+    fontVariant: ['tabular-nums'],
+  },
+  dailyMonthText: { fontSize: 11, color: Palette.textMuted, fontWeight: '700' },
+  dailyInfo: { flex: 1, gap: 8 },
+  dailyTopLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  durationWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  dailyDuration: {
+    fontSize: 12,
+    color: Palette.textMuted,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+  },
+  dailyStatusPill: {
+    borderRadius: Radii.pill,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+  },
+  dailyComplete: { backgroundColor: Palette.successSoft },
+  dailyPending: { backgroundColor: Palette.warningSoft },
+  dailyStatusText: { fontSize: 11, fontWeight: '700' },
+  dailyTimes: { flexDirection: 'row', gap: 8, flexWrap: 'wrap' },
+  chip: {
+    flex: 1,
+    minWidth: 112,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    borderRadius: Radii.sm,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  chipLabel: { fontSize: 11, fontWeight: '700' },
+  chipValue: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Palette.textPrimary,
+    fontVariant: ['tabular-nums'],
+    marginLeft: 'auto',
+  },
 });

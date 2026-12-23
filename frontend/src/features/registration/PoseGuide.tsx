@@ -1,4 +1,6 @@
+import { Ionicons } from '@expo/vector-icons';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { Palette } from '@/constants/theme';
 import type { PoseCapture } from './useFaceCapture';
 
 interface PoseGuideProps {
@@ -7,12 +9,14 @@ interface PoseGuideProps {
   onSelectPose: (index: number) => void;
 }
 
-const POSE_ICONS: Record<string, string> = {
-  'Depan': '😐',
-  'Sedikit ke kiri': '😶',
-  'Sedikit ke kanan': '😶',
-  'Sedikit ke atas': '🙂',
-  'Sedikit ke bawah': '🙄',
+type IoniconName = keyof typeof Ionicons.glyphMap;
+
+const POSE_ICONS: Record<string, IoniconName> = {
+  'Depan': 'happy-outline',
+  'Sedikit ke kiri': 'arrow-back-circle-outline',
+  'Sedikit ke kanan': 'arrow-forward-circle-outline',
+  'Sedikit ke atas': 'arrow-up-circle-outline',
+  'Sedikit ke bawah': 'arrow-down-circle-outline',
 };
 
 export function PoseGuide({ captures, activePoseIndex, onSelectPose }: PoseGuideProps) {
@@ -23,11 +27,21 @@ export function PoseGuide({ captures, activePoseIndex, onSelectPose }: PoseGuide
         const isCaptured = cap.uri !== null;
         const isFailed = cap.ok === false;
 
-        let borderColor = '#d1d5db';
-        if (isActive) borderColor = '#2563eb';
-        else if (isFailed) borderColor = '#dc2626';
-        else if (cap.ok === true) borderColor = '#16a34a';
-        else if (isCaptured) borderColor = '#f59e0b';
+        let borderColor: string = Palette.borderStrong;
+        let iconColor: string = Palette.textMuted;
+        if (isActive) {
+          borderColor = Palette.primary;
+          iconColor = Palette.primary;
+        } else if (isFailed) {
+          borderColor = Palette.danger;
+          iconColor = Palette.danger;
+        } else if (cap.ok === true) {
+          borderColor = Palette.successBright;
+          iconColor = Palette.successBright;
+        } else if (isCaptured) {
+          borderColor = Palette.warningBright;
+          iconColor = Palette.warningBright;
+        }
 
         return (
           <TouchableOpacity
@@ -45,7 +59,11 @@ export function PoseGuide({ captures, activePoseIndex, onSelectPose }: PoseGuide
                 isActive && styles.poseCircleActive,
               ]}
             >
-              <Text style={styles.poseIcon}>{POSE_ICONS[cap.pose] ?? '😐'}</Text>
+              <Ionicons
+                name={POSE_ICONS[cap.pose] ?? 'happy-outline'}
+                size={22}
+                color={iconColor}
+              />
               {isCaptured && (
                 <View
                   style={[
@@ -57,9 +75,11 @@ export function PoseGuide({ captures, activePoseIndex, onSelectPose }: PoseGuide
                         : styles.dotPending,
                   ]}
                 >
-                  <Text style={styles.dotText}>
-                    {isFailed ? '✗' : cap.ok === true ? '✔' : '●'}
-                  </Text>
+                  <Ionicons
+                    name={isFailed ? 'close' : cap.ok === true ? 'checkmark' : 'ellipsis-horizontal'}
+                    size={10}
+                    color="#FFFFFF"
+                  />
                 </View>
               )}
             </View>
@@ -95,27 +115,26 @@ const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
     justifyContent: 'space-around',
-    paddingHorizontal: 8,
-    paddingVertical: 12,
+    paddingHorizontal: 4,
+    paddingVertical: 10,
   },
   poseItem: {
     alignItems: 'center',
-    width: 60,
+    width: 62,
   },
   poseCircle: {
     width: 52,
     height: 52,
     borderRadius: 26,
-    borderWidth: 2.5,
-    backgroundColor: '#f9fafb',
+    borderWidth: 2,
+    backgroundColor: Palette.surfaceMuted,
     justifyContent: 'center',
     alignItems: 'center',
-    marginBottom: 4,
+    marginBottom: 6,
   },
   poseCircleActive: {
-    backgroundColor: '#eff6ff',
+    backgroundColor: Palette.primarySoft,
   },
-  poseIcon: { fontSize: 22 },
   statusDot: {
     position: 'absolute',
     bottom: -2,
@@ -125,12 +144,13 @@ const styles = StyleSheet.create({
     borderRadius: 9,
     justifyContent: 'center',
     alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: Palette.surface,
   },
-  dotOk: { backgroundColor: '#16a34a' },
-  dotFail: { backgroundColor: '#dc2626' },
-  dotPending: { backgroundColor: '#f59e0b' },
-  dotText: { color: '#fff', fontSize: 10, fontWeight: '700' },
-  poseLabel: { fontSize: 10, color: '#6b7280', textAlign: 'center' },
-  poseLabelActive: { color: '#2563eb', fontWeight: '700' },
-  poseError: { fontSize: 9, color: '#dc2626', textAlign: 'center', marginTop: 2 },
+  dotOk: { backgroundColor: Palette.successBright },
+  dotFail: { backgroundColor: Palette.danger },
+  dotPending: { backgroundColor: Palette.warningBright },
+  poseLabel: { fontSize: 10, color: Palette.textMuted, textAlign: 'center', fontWeight: '500' },
+  poseLabelActive: { color: Palette.primary, fontWeight: '700' },
+  poseError: { fontSize: 9, color: Palette.danger, textAlign: 'center', marginTop: 2, fontWeight: '600' },
 });

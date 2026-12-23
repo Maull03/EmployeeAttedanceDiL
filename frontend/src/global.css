@@ -1,9 +1,25 @@
 :root {
   --font-display:
-    Spline Sans, Inter, ui-sans-serif, system-ui, sans-serif, Apple Color Emoji, Segoe UI Emoji,
-    Segoe UI Symbol, Noto Color Emoji;
+    -apple-system, BlinkMacSystemFont, Spline Sans, Inter, ui-sans-serif, system-ui, sans-serif;
   --font-mono:
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, Liberation Mono, Courier New, monospace;
   --font-rounded: 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', Meiryo, 'MS PGothic', sans-serif;
   --font-serif: Georgia, 'Times New Roman', serif;
+
+  --color-canvas: #F4F6FA;
+  --color-surface: #FFFFFF;
+  --color-primary: #0A66FF;
+  --color-primary-dark: #004FC4;
+  --color-primary-soft: rgba(10, 102, 255, 0.09);
+  --color-border: rgba(15, 23, 42, 0.06);
+  --color-text-primary: #0F172A;
+  --color-text-muted: #64748B;
+}
+
+html,
+body {
+  background-color: var(--color-canvas);
+  color: var(--color-text-primary);
+  font-family: var(--font-display);
+  -webkit-font-smoothing: antialiased;
 }

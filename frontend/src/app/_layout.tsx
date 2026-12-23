@@ -5,8 +5,10 @@ import * as SplashScreen from 'expo-splash-screen';
 import * as SecureStore from 'expo-secure-store';
 import { useKeepAwake } from 'expo-keep-awake';
 import { useEffect, useState } from 'react';
+import { Image, StyleSheet, View } from 'react-native';
 
 import { initApiClient } from '@/api/client';
+import { Palette } from '@/constants/theme';
 import { useAuthStore } from '@/store/auth';
 import { useSettingsStore } from '@/store/settings';
 
@@ -59,7 +61,16 @@ export default function RootLayout() {
   }, []);
 
   if (!isReady) {
-    return null;
+    return (
+      <View style={styles.bootScreen}>
+        <Image
+          source={require('../../assets/images/pt-hadi-scada-logo-splash.png')}
+          style={styles.bootLogo}
+          resizeMode="contain"
+          accessibilityLabel="Logo PT Hadi Scada Inovasindo"
+        />
+      </View>
+    );
   }
 
   return (
@@ -68,3 +79,16 @@ export default function RootLayout() {
     </QueryClientProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  bootScreen: {
+    flex: 1,
+    backgroundColor: Palette.canvas,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bootLogo: {
+    width: 200,
+    height: 200,
+  },
+});

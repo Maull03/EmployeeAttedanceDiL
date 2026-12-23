@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import {
   View,
   Text,
@@ -7,12 +8,14 @@ import {
   Alert,
   ActivityIndicator,
   ScrollView,
+  StatusBar,
 } from 'react-native';
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { getHealth } from '@/api/health';
+import { Palette, Radii, Shadows } from '@/constants/theme';
 import { getErrorMessage } from '@/lib/errors';
 import { useAuthStore } from '@/store/auth';
 import { useSettingsStore } from '@/store/settings';
@@ -27,6 +30,7 @@ export default function SettingsScreen() {
 
   const [urlInput, setUrlInput] = useState(baseUrl);
   const [keyInput, setKeyInput] = useState(deviceKey);
+  const [focusedField, setFocusedField] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isTesting, setIsTesting] = useState(false);
   const [healthData, setHealthData] = useState<HealthResponse | null>(null);
@@ -92,192 +96,290 @@ export default function SettingsScreen() {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.screenTitle}>Pengaturan</Text>
+    <View style={styles.screen}>
+      <StatusBar barStyle="dark-content" />
 
-      {/* Server Settings */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Koneksi Server</Text>
-
-        <Text style={styles.label}>URL Server</Text>
-        <TextInput
-          style={styles.input}
-          value={urlInput}
-          onChangeText={setUrlInput}
-          placeholder="http://192.168.1.10:8000/api/v1"
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-        />
-
-        <Text style={[styles.label, styles.labelGap]}>Device Key</Text>
-        <TextInput
-          style={styles.input}
-          value={keyInput}
-          onChangeText={setKeyInput}
-          placeholder="device-key"
-          autoCapitalize="none"
-          autoCorrect={false}
-        />
-
-        <TouchableOpacity
-          style={[styles.button, isSaving && styles.buttonDisabled]}
-          onPress={handleSave}
-          disabled={isSaving}
-          activeOpacity={0.8}
-        >
-          {isSaving ? (
-            <ActivityIndicator color="#fff" />
-          ) : (
-            <Text style={styles.buttonText}>Simpan</Text>
-          )}
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={[styles.outlineButton, isTesting && styles.buttonDisabled]}
-          onPress={handleTestConnection}
-          disabled={isTesting}
-          activeOpacity={0.8}
-        >
-          {isTesting ? (
-            <ActivityIndicator color="#2563eb" />
-          ) : (
-            <Text style={styles.outlineButtonText}>Tes Koneksi</Text>
-          )}
-        </TouchableOpacity>
-
-        <TouchableOpacity
-          style={styles.resetLink}
-          onPress={handleReset}
-          activeOpacity={0.75}
-        >
-          <Text style={styles.resetLinkText}>Reset URL & Key ke Default (.env)</Text>
-        </TouchableOpacity>
-
-        {/* Health result */}
-        {healthData ? (
-          <View style={styles.healthBox}>
-            <Text style={styles.healthTitle}>✅ Server OK</Text>
-            <Text style={styles.healthRow}>Status: {healthData.status}</Text>
-            <Text style={styles.healthRow}>
-              YOLO: {healthData.models.yolo ? '✔' : '✗'} · Landmark: {healthData.models.landmarks ? '✔' : '✗'} · FaceNet: {healthData.models.facenet ? '✔' : '✗'}
-            </Text>
-            <Text style={styles.healthRow}>
-              Karyawan terdaftar: {healthData.registered_employees}
-            </Text>
-          </View>
-        ) : healthError ? (
-          <View style={[styles.healthBox, styles.healthError]}>
-            <Text style={styles.healthErrorText}>{healthError}</Text>
-          </View>
-        ) : null}
-      </View>
-
-      {/* Account Info */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Akun Admin</Text>
-        <View style={styles.accountRow}>
-          <Text style={styles.accountLabel}>Username</Text>
-          <Text style={styles.accountValue}>{username ?? '-'}</Text>
+      <View style={styles.header}>
+        <View style={styles.headerInner}>
+          <Text style={styles.screenTitle}>Pengaturan</Text>
+          <Text style={styles.headerSub}>Konfigurasi server & akun</Text>
         </View>
-
-        <TouchableOpacity
-          style={styles.logoutButton}
-          onPress={handleLogout}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.logoutText}>Logout</Text>
-        </TouchableOpacity>
       </View>
-    </ScrollView>
+
+      <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+        <View style={styles.innerWrap}>
+          {/* Server Settings */}
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <View style={styles.sectionIcon}>
+                <Ionicons name="server-outline" size={17} color={Palette.primary} />
+              </View>
+              <Text style={styles.sectionTitle}>Koneksi Server</Text>
+            </View>
+
+            <Text style={styles.label}>URL Server</Text>
+            <TextInput
+              style={[styles.input, focusedField === 'url' && styles.inputFocused]}
+              value={urlInput}
+              onChangeText={setUrlInput}
+              onFocus={() => setFocusedField('url')}
+              onBlur={() => setFocusedField(null)}
+              placeholder="http://192.168.1.10:8000/api/v1"
+              placeholderTextColor={Palette.textSubtle}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+            />
+
+            <Text style={[styles.label, styles.labelGap]}>Device Key</Text>
+            <TextInput
+              style={[styles.input, focusedField === 'key' && styles.inputFocused]}
+              value={keyInput}
+              onChangeText={setKeyInput}
+              onFocus={() => setFocusedField('key')}
+              onBlur={() => setFocusedField(null)}
+              placeholder="device-key"
+              placeholderTextColor={Palette.textSubtle}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+
+            <TouchableOpacity
+              style={[styles.button, isSaving && styles.buttonDisabled]}
+              onPress={handleSave}
+              disabled={isSaving}
+              activeOpacity={0.85}
+            >
+              {isSaving ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={styles.buttonText}>Simpan</Text>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.outlineButton, isTesting && styles.buttonDisabled]}
+              onPress={handleTestConnection}
+              disabled={isTesting}
+              activeOpacity={0.8}
+            >
+              {isTesting ? (
+                <ActivityIndicator color={Palette.primary} />
+              ) : (
+                <Text style={styles.outlineButtonText}>Tes Koneksi</Text>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.resetLink}
+              onPress={handleReset}
+              activeOpacity={0.75}
+            >
+              <Text style={styles.resetLinkText}>Reset URL & Key ke Default (.env)</Text>
+            </TouchableOpacity>
+
+            {/* Health result */}
+            {healthData ? (
+              <View style={styles.healthBox}>
+                <View style={styles.healthHeaderRow}>
+                  <Ionicons name="checkmark-circle" size={17} color={Palette.success} />
+                  <Text style={styles.healthTitle}>Server OK</Text>
+                </View>
+                <Text style={styles.healthRow}>Status: {healthData.status}</Text>
+                <Text style={styles.healthRow}>
+                  YOLO: {healthData.models.yolo ? 'Aktif' : 'Nonaktif'} · Landmark: {healthData.models.landmarks ? 'Aktif' : 'Nonaktif'} · FaceNet: {healthData.models.facenet ? 'Aktif' : 'Nonaktif'}
+                </Text>
+                <Text style={styles.healthRow}>
+                  Karyawan terdaftar: {healthData.registered_employees}
+                </Text>
+              </View>
+            ) : healthError ? (
+              <View style={[styles.healthBox, styles.healthError]}>
+                <View style={styles.healthHeaderRow}>
+                  <Ionicons name="close-circle" size={17} color={Palette.danger} />
+                  <Text style={styles.healthErrorText}>{healthError}</Text>
+                </View>
+              </View>
+            ) : null}
+          </View>
+
+          {/* Account Info */}
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <View style={styles.sectionIcon}>
+                <Ionicons name="person-circle-outline" size={18} color={Palette.primary} />
+              </View>
+              <Text style={styles.sectionTitle}>Akun Admin</Text>
+            </View>
+
+            <View style={styles.accountRow}>
+              <Text style={styles.accountLabel}>Username</Text>
+              <View style={styles.accountBadge}>
+                <Text style={styles.accountValue}>{username ?? '-'}</Text>
+              </View>
+            </View>
+
+            <TouchableOpacity
+              style={styles.logoutButton}
+              onPress={handleLogout}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="log-out-outline" size={18} color={Palette.danger} />
+              <Text style={styles.logoutText}>Logout</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f6fa' },
-  content: { padding: 16, paddingBottom: 40 },
+  screen: { flex: 1, backgroundColor: Palette.canvas },
+  header: {
+    backgroundColor: Palette.surface,
+    paddingHorizontal: 16,
+    paddingTop: 52,
+    paddingBottom: 14,
+    borderBottomWidth: 1,
+    borderBottomColor: Palette.border,
+  },
+  headerInner: {
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
+  },
   screenTitle: {
     fontSize: 22,
-    fontWeight: '700',
-    color: '#111827',
-    marginTop: 48,
-    marginBottom: 20,
+    fontWeight: '800',
+    color: Palette.textPrimary,
+    letterSpacing: -0.3,
+  },
+  headerSub: {
+    fontSize: 12,
+    fontWeight: '500',
+    color: Palette.textMuted,
+    marginTop: 2,
+  },
+  container: { flex: 1 },
+  content: { padding: 16, paddingBottom: 112 },
+  innerWrap: {
+    width: '100%',
+    maxWidth: 680,
+    alignSelf: 'center',
   },
   section: {
-    backgroundColor: '#fff',
-    borderRadius: 12,
-    padding: 16,
+    backgroundColor: Palette.surface,
+    borderRadius: Radii.xl,
+    padding: 18,
     marginBottom: 16,
-    shadowColor: '#000',
-    shadowOpacity: 0.05,
-    shadowOffset: { width: 0, height: 1 },
-    shadowRadius: 4,
-    elevation: 2,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    ...Shadows.card,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginBottom: 16,
+  },
+  sectionIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 10,
+    backgroundColor: Palette.primarySoft,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   sectionTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#374151',
-    marginBottom: 14,
+    color: Palette.textPrimary,
   },
-  label: { fontSize: 14, fontWeight: '600', color: '#374151', marginBottom: 6 },
+  label: { fontSize: 13, fontWeight: '600', color: Palette.textSecondary, marginBottom: 6 },
   labelGap: { marginTop: 14 },
   input: {
     borderWidth: 1,
-    borderColor: '#d1d5db',
-    borderRadius: 10,
+    borderColor: Palette.borderStrong,
+    borderRadius: Radii.md,
     paddingHorizontal: 14,
     paddingVertical: 12,
     fontSize: 15,
-    color: '#111827',
-    backgroundColor: '#f9fafb',
+    color: Palette.textPrimary,
+    backgroundColor: Palette.surfaceMuted,
+  },
+  inputFocused: {
+    borderColor: Palette.primary,
+    borderWidth: 1.5,
+    backgroundColor: Palette.surface,
   },
   button: {
-    backgroundColor: '#2563eb',
-    borderRadius: 10,
-    paddingVertical: 13,
+    backgroundColor: Palette.primary,
+    borderRadius: Radii.md,
+    paddingVertical: 14,
     alignItems: 'center',
     marginTop: 18,
+    ...Shadows.primaryButton,
   },
   buttonText: { color: '#fff', fontWeight: '700', fontSize: 15 },
   buttonDisabled: { opacity: 0.6 },
   outlineButton: {
-    borderWidth: 1.5,
-    borderColor: '#2563eb',
-    borderRadius: 10,
+    backgroundColor: Palette.primarySoft,
+    borderWidth: 1,
+    borderColor: Palette.primaryBorder,
+    borderRadius: Radii.md,
     paddingVertical: 13,
     alignItems: 'center',
     marginTop: 10,
   },
-  outlineButtonText: { color: '#2563eb', fontWeight: '700', fontSize: 15 },
-  resetLink: { marginTop: 12, alignItems: 'center', paddingVertical: 6 },
-  resetLinkText: { color: '#6b7280', fontSize: 13, textDecorationLine: 'underline' },
+  outlineButtonText: { color: Palette.primary, fontWeight: '700', fontSize: 15 },
+  resetLink: { marginTop: 14, alignItems: 'center', paddingVertical: 6 },
+  resetLinkText: { color: Palette.textMuted, fontSize: 13, textDecorationLine: 'underline' },
   healthBox: {
-    backgroundColor: '#f0fdf4',
-    borderRadius: 8,
+    backgroundColor: Palette.successSoft,
+    borderWidth: 1,
+    borderColor: Palette.successBorder,
+    borderRadius: Radii.md,
     padding: 12,
     marginTop: 12,
     gap: 4,
   },
-  healthError: { backgroundColor: '#fef2f2' },
-  healthTitle: { fontWeight: '700', color: '#16a34a', fontSize: 14 },
-  healthRow: { fontSize: 13, color: '#374151' },
-  healthErrorText: { color: '#dc2626', fontSize: 14 },
+  healthHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  healthError: {
+    backgroundColor: Palette.dangerSoft,
+    borderColor: Palette.dangerBorder,
+  },
+  healthTitle: { fontWeight: '700', color: Palette.success, fontSize: 14 },
+  healthRow: { fontSize: 13, color: Palette.textSecondary },
+  healthErrorText: { color: Palette.danger, fontSize: 13, fontWeight: '600', flex: 1 },
   accountRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 16,
   },
-  accountLabel: { fontSize: 14, color: '#6b7280' },
-  accountValue: { fontSize: 14, fontWeight: '600', color: '#111827' },
+  accountLabel: { fontSize: 14, color: Palette.textMuted, fontWeight: '500' },
+  accountBadge: {
+    backgroundColor: Palette.primarySoft,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: Radii.pill,
+  },
+  accountValue: { fontSize: 13, fontWeight: '700', color: Palette.primary },
   logoutButton: {
-    backgroundColor: '#fef2f2',
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 7,
+    backgroundColor: Palette.dangerSoft,
     borderWidth: 1,
-    borderColor: '#fca5a5',
-    borderRadius: 10,
-    paddingVertical: 13,
+    borderColor: Palette.dangerBorder,
+    borderRadius: Radii.md,
+    paddingVertical: 14,
     alignItems: 'center',
   },
-  logoutText: { color: '#dc2626', fontWeight: '700', fontSize: 15 },
+  logoutText: { color: Palette.danger, fontWeight: '700', fontSize: 15 },
 });

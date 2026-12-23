@@ -1,5 +1,7 @@
+import { Ionicons } from '@expo/vector-icons';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 
+import { Palette, Radii } from '@/constants/theme';
 import { currentMonthWIB } from '@/lib/time';
 
 interface MonthPickerProps {
@@ -35,49 +37,83 @@ export function MonthPicker({ value, onChange }: MonthPickerProps) {
 
   return (
     <View style={styles.container}>
-      <TouchableOpacity
-        style={styles.arrow}
-        onPress={() => onChange(addMonth(value, -1))}
-        activeOpacity={0.7}
-      >
-        <Text style={styles.arrowText}>‹</Text>
-      </TouchableOpacity>
+      <View style={styles.pillTrack}>
+        <TouchableOpacity
+          style={styles.arrow}
+          onPress={() => onChange(addMonth(value, -1))}
+          activeOpacity={0.75}
+          accessibilityLabel="Bulan sebelumnya"
+        >
+          <Ionicons name="chevron-back" size={18} color={Palette.primary} />
+        </TouchableOpacity>
 
-      <Text style={styles.label}>{formatMonthLabel(value)}</Text>
+        <View style={styles.labelWrap}>
+          <Ionicons name="calendar-outline" size={16} color={Palette.primary} />
+          <Text style={styles.label}>{formatMonthLabel(value)}</Text>
+        </View>
 
-      <TouchableOpacity
-        style={[styles.arrow, isCurrentMonth && styles.arrowDisabled]}
-        onPress={() => !isCurrentMonth && onChange(addMonth(value, 1))}
-        disabled={isCurrentMonth}
-        activeOpacity={0.7}
-      >
-        <Text style={[styles.arrowText, isCurrentMonth && styles.arrowTextDisabled]}>
-          ›
-        </Text>
-      </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.arrow, isCurrentMonth && styles.arrowDisabled]}
+          onPress={() => !isCurrentMonth && onChange(addMonth(value, 1))}
+          disabled={isCurrentMonth}
+          activeOpacity={0.75}
+          accessibilityLabel="Bulan berikutnya"
+        >
+          <Ionicons
+            name="chevron-forward"
+            size={18}
+            color={isCurrentMonth ? Palette.textSubtle : Palette.primary}
+          />
+        </TouchableOpacity>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    backgroundColor: Palette.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: Palette.border,
+  },
+  pillTrack: {
+    width: '100%',
+    maxWidth: 720,
+    alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    gap: 20,
-    paddingVertical: 12,
-    backgroundColor: '#fff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
+    justifyContent: 'space-between',
+    backgroundColor: Palette.surfaceMuted,
+    borderRadius: Radii.pill,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    padding: 4,
   },
   arrow: {
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 8,
-    backgroundColor: '#eff6ff',
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: Palette.surface,
+    borderWidth: 1,
+    borderColor: Palette.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  arrowDisabled: { backgroundColor: '#f3f4f6' },
-  arrowText: { fontSize: 22, color: '#2563eb', fontWeight: '700', lineHeight: 26 },
-  arrowTextDisabled: { color: '#d1d5db' },
-  label: { fontSize: 17, fontWeight: '700', color: '#111827', minWidth: 160, textAlign: 'center' },
+  arrowDisabled: {
+    backgroundColor: Palette.surfaceSubtle,
+    borderColor: 'transparent',
+  },
+  labelWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  label: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: Palette.textPrimary,
+    textAlign: 'center',
+  },
 });

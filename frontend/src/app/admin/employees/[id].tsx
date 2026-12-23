@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import {
   View,
   Text,
@@ -11,6 +12,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { getEmployee, updateEmployee, deactivateEmployee } from '@/api/employees';
+import { Palette, Radii, Shadows } from '@/constants/theme';
 import { EmployeeForm, type EmployeeFormValues } from '@/features/employees/EmployeeForm';
 import { getErrorMessage } from '@/lib/errors';
 
@@ -83,7 +85,7 @@ export default function EmployeeDetailScreen() {
   if (isLoading) {
     return (
       <View style={styles.center}>
-        <ActivityIndicator size="large" color="#2563eb" />
+        <ActivityIndicator size="large" color={Palette.primary} />
       </View>
     );
   }
@@ -98,124 +100,145 @@ export default function EmployeeDetailScreen() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Status badge */}
-      {!employee.is_active && (
-        <View style={styles.inactiveBanner}>
-          <Text style={styles.inactiveBannerText}>⚠ Karyawan Nonaktif</Text>
-        </View>
-      )}
-
-      {/* Form edit */}
-      <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Informasi Karyawan</Text>
-        <EmployeeForm
-          defaultValues={employee}
-          onSubmit={(data) => updateMutation.mutate(data)}
-          loading={updateMutation.isPending}
-          isEdit
-        />
-      </View>
-
-      {/* Action buttons */}
-      <View style={styles.actions}>
-        <TouchableOpacity
-          style={styles.faceButton}
-          onPress={() =>
-            router.push(
-              `/admin/employees/${employeeId}/register-face` as `/admin/employees/${string}/register-face`,
-            )
-          }
-          activeOpacity={0.8}
-        >
-          <Text style={styles.faceButtonText}>📷 Registrasi Wajah</Text>
-        </TouchableOpacity>
-
-        {employee.is_active ? (
-          <TouchableOpacity
-            style={[
-              styles.deactivateButton,
-              deactivateMutation.isPending && styles.buttonDisabled,
-            ]}
-            onPress={handleDeactivate}
-            disabled={deactivateMutation.isPending}
-            activeOpacity={0.8}
-          >
-            {deactivateMutation.isPending ? (
-              <ActivityIndicator color="#dc2626" />
-            ) : (
-              <Text style={styles.deactivateButtonText}>Nonaktifkan</Text>
-            )}
-          </TouchableOpacity>
-        ) : (
-          <TouchableOpacity
-            style={[
-              styles.reactivateButton,
-              reactivateMutation.isPending && styles.buttonDisabled,
-            ]}
-            onPress={() => reactivateMutation.mutate()}
-            disabled={reactivateMutation.isPending}
-            activeOpacity={0.8}
-          >
-            {reactivateMutation.isPending ? (
-              <ActivityIndicator color="#16a34a" />
-            ) : (
-              <Text style={styles.reactivateButtonText}>✔ Aktifkan Kembali</Text>
-            )}
-          </TouchableOpacity>
+      <View style={styles.innerWrap}>
+        {/* Status badge */}
+        {!employee.is_active && (
+          <View style={styles.inactiveBanner}>
+            <Ionicons name="warning-outline" size={18} color={Palette.danger} />
+            <Text style={styles.inactiveBannerText}>Karyawan Nonaktif</Text>
+          </View>
         )}
+
+        {/* Form edit */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Informasi Karyawan</Text>
+          <EmployeeForm
+            defaultValues={employee}
+            onSubmit={(data) => updateMutation.mutate(data)}
+            loading={updateMutation.isPending}
+            isEdit
+          />
+        </View>
+
+        {/* Action buttons */}
+        <View style={styles.actions}>
+          <TouchableOpacity
+            style={styles.faceButton}
+            onPress={() =>
+              router.push(
+                `/admin/employees/${employeeId}/register-face` as `/admin/employees/${string}/register-face`,
+              )
+            }
+            activeOpacity={0.85}
+          >
+            <Ionicons name="camera-outline" size={19} color="#FFFFFF" />
+            <Text style={styles.faceButtonText}>Registrasi Wajah</Text>
+          </TouchableOpacity>
+
+          {employee.is_active ? (
+            <TouchableOpacity
+              style={[
+                styles.deactivateButton,
+                deactivateMutation.isPending && styles.buttonDisabled,
+              ]}
+              onPress={handleDeactivate}
+              disabled={deactivateMutation.isPending}
+              activeOpacity={0.8}
+            >
+              {deactivateMutation.isPending ? (
+                <ActivityIndicator color={Palette.danger} />
+              ) : (
+                <Text style={styles.deactivateButtonText}>Nonaktifkan</Text>
+              )}
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity
+              style={[
+                styles.reactivateButton,
+                reactivateMutation.isPending && styles.buttonDisabled,
+              ]}
+              onPress={() => reactivateMutation.mutate()}
+              disabled={reactivateMutation.isPending}
+              activeOpacity={0.8}
+            >
+              {reactivateMutation.isPending ? (
+                <ActivityIndicator color={Palette.successBright} />
+              ) : (
+                <View style={styles.btnRow}>
+                  <Ionicons name="checkmark-circle-outline" size={18} color={Palette.success} />
+                  <Text style={styles.reactivateButtonText}>Aktifkan Kembali</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#f5f6fa' },
-  content: { paddingBottom: 40 },
+  container: { flex: 1, backgroundColor: Palette.canvas },
+  content: { padding: 16, paddingBottom: 40 },
+  innerWrap: {
+    width: '100%',
+    maxWidth: 560,
+    alignSelf: 'center',
+  },
   center: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     padding: 24,
+    backgroundColor: Palette.canvas,
   },
-  errorText: { fontSize: 15, color: '#dc2626', textAlign: 'center' },
+  errorText: { fontSize: 15, color: Palette.danger, textAlign: 'center' },
   inactiveBanner: {
-    backgroundColor: '#fef2f2',
-    borderColor: '#fca5a5',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: Palette.dangerSoft,
+    borderColor: Palette.dangerBorder,
     borderWidth: 1,
-    margin: 16,
-    borderRadius: 8,
+    marginBottom: 14,
+    borderRadius: Radii.md,
     padding: 12,
   },
   inactiveBannerText: {
-    color: '#dc2626',
-    fontWeight: '600',
-    textAlign: 'center',
+    color: Palette.danger,
+    fontWeight: '700',
+    fontSize: 13,
   },
   section: {
-    backgroundColor: '#fff',
-    marginHorizontal: 16,
-    marginTop: 16,
-    borderRadius: 12,
+    backgroundColor: Palette.surface,
+    borderRadius: Radii.xl,
+    borderWidth: 1,
+    borderColor: Palette.border,
     overflow: 'hidden',
+    ...Shadows.card,
   },
   sectionTitle: {
     fontSize: 15,
     fontWeight: '700',
-    color: '#374151',
+    color: Palette.textPrimary,
     paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 4,
+    paddingTop: 18,
+    paddingBottom: 2,
   },
   actions: {
-    padding: 16,
+    paddingTop: 16,
     gap: 12,
-    marginTop: 8,
   },
   faceButton: {
-    backgroundColor: '#2563eb',
-    borderRadius: 10,
-    paddingVertical: 14,
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: Palette.primary,
+    borderRadius: Radii.md,
+    paddingVertical: 15,
     alignItems: 'center',
+    ...Shadows.primaryButton,
   },
   faceButtonText: {
     color: '#fff',
@@ -223,28 +246,33 @@ const styles = StyleSheet.create({
     fontSize: 15,
   },
   deactivateButton: {
-    backgroundColor: '#fff',
-    borderWidth: 1.5,
-    borderColor: '#dc2626',
-    borderRadius: 10,
+    backgroundColor: Palette.dangerSoft,
+    borderWidth: 1,
+    borderColor: Palette.dangerBorder,
+    borderRadius: Radii.md,
     paddingVertical: 14,
     alignItems: 'center',
   },
   deactivateButtonText: {
-    color: '#dc2626',
+    color: Palette.danger,
     fontWeight: '700',
     fontSize: 15,
   },
   reactivateButton: {
-    backgroundColor: '#fff',
-    borderWidth: 1.5,
-    borderColor: '#16a34a',
-    borderRadius: 10,
+    backgroundColor: Palette.successSoft,
+    borderWidth: 1,
+    borderColor: Palette.successBorder,
+    borderRadius: Radii.md,
     paddingVertical: 14,
     alignItems: 'center',
   },
+  btnRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
   reactivateButtonText: {
-    color: '#16a34a',
+    color: Palette.success,
     fontWeight: '700',
     fontSize: 15,
   },
