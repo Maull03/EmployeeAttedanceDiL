@@ -8,6 +8,9 @@ from pydantic import BaseModel
 AttendanceTypeLiteral = Literal["check_in", "check_out"]
 ChallengeKindLiteral = Literal["blink", "turn"]
 TurnDirectionLiteral = Literal["left", "right"]
+CheckInStatusLiteral = Literal["ON_TIME", "LATE"]
+CheckOutStatusLiteral = Literal["ON_TIME", "EARLY_DEPARTURE"]
+AttendanceClassificationLiteral = Literal["ON_TIME", "LATE", "EARLY_DEPARTURE"]
 
 AttendanceReasonLiteral = Literal[
     "LIVENESS_FAILED",
@@ -47,6 +50,9 @@ class AttendanceRecordOut(BaseModel):
     type: AttendanceTypeLiteral
     at: str
     work_date: str
+    classification: AttendanceClassificationLiteral | None = None
+    check_in_status: CheckInStatusLiteral | None = None
+    check_out_status: CheckOutStatusLiteral | None = None
 
 
 class VerifyResponse(BaseModel):
@@ -65,4 +71,6 @@ class TodayAttendanceItem(BaseModel):
     work_date: str
     check_in_at: str | None = None
     check_out_at: str | None = None
+    check_in_status: CheckInStatusLiteral | None = None
+    check_out_status: CheckOutStatusLiteral | None = None
 

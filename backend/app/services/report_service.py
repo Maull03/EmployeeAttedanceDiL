@@ -142,9 +142,12 @@ def list_attendance_report(
         {
             "work_date": rec.work_date,
             "employee_id": emp.id,
+            "employee_code": emp.employee_code,
             "full_name": emp.full_name,
             "check_in_at": to_wib_iso(rec.check_in_at),
             "check_out_at": to_wib_iso(rec.check_out_at),
+            "check_in_status": rec.check_in_status,
+            "check_out_status": rec.check_out_status,
             "duration_minutes": compute_duration_minutes(
                 rec.check_in_at, rec.check_out_at
             ),
@@ -173,12 +176,25 @@ def get_monthly_report(db: Session, *, month: str | None = None) -> list[dict]:
     )
 
     stats: dict[int, dict[str, int]] = defaultdict(
-        lambda: {"days_present": 0, "days_with_checkout": 0, "total_work_minutes": 0}
+        lambda: {
+            "days_present": 0,
+            "days_with_checkout": 0,
+            "total_work_minutes": 0,
+            "on_time_count": 0,
+            "late_count": 0,
+            "early_departure_count": 0,
+        }
     )
     for rec, emp in month_rows:
         employees_by_id.setdefault(emp.id, emp)
         if rec.check_in_at is not None:
             stats[emp.id]["days_present"] += 1
+        if rec.check_in_status == "ON_TIME":
+            stats[emp.id]["on_time_count"] += 1
+        elif rec.check_in_status == "LATE":
+            stats[emp.id]["late_count"] += 1
+        if rec.check_out_status == "EARLY_DEPARTURE":
+            stats[emp.id]["early_departure_count"] += 1
         duration = compute_duration_minutes(rec.check_in_at, rec.check_out_at)
         if duration is not None:
             stats[emp.id]["days_with_checkout"] += 1
@@ -190,10 +206,14 @@ def get_monthly_report(db: Session, *, month: str | None = None) -> list[dict]:
     return [
         {
             "employee_id": emp.id,
+            "employee_code": emp.employee_code,
             "full_name": emp.full_name,
             "days_present": stats[emp.id]["days_present"],
             "days_with_checkout": stats[emp.id]["days_with_checkout"],
             "total_work_minutes": stats[emp.id]["total_work_minutes"],
+            "on_time_count": stats[emp.id]["on_time_count"],
+            "late_count": stats[emp.id]["late_count"],
+            "early_departure_count": stats[emp.id]["early_departure_count"],
         }
         for emp in sorted_employees
     ]
@@ -214,6 +234,7 @@ def export_attendance_csv(
     date_from: str | None = None,
     date_to: str | None = None,
     employee_id: int | None = None,
+    include_classification: bool = False,
 ) -> tuple[str, str]:
     """Export filtered attendance records as CSV string plus suggested filename."""
     eff_from, eff_to = resolve_date_range(
@@ -229,20 +250,48 @@ def export_attendance_csv(
 
     buf = io.StringIO()
     writer = csv.writer(buf)
-    writer.writerow(["tanggal", "kode", "nama", "jam_masuk", "jam_pulang", "durasi_menit"])
+    if include_classification:
+        writer.writerow(
+            [
+                "tanggal",
+                "kode",
+                "nama",
+                "jam_masuk",
+                "status_masuk",
+                "jam_pulang",
+                "status_pulang",
+                "durasi_menit",
+            ]
+        )
+    else:
+        writer.writerow(["tanggal", "kode", "nama", "jam_masuk", "jam_pulang", "durasi_menit"])
 
     for rec, emp in rows:
         duration = compute_duration_minutes(rec.check_in_at, rec.check_out_at)
-        writer.writerow(
-            [
-                rec.work_date,
-                _safe_csv_cell(emp.employee_code),
-                _safe_csv_cell(emp.full_name),
-                to_wib_iso(rec.check_in_at) or "",
-                to_wib_iso(rec.check_out_at) or "",
-                "" if duration is None else duration,
-            ]
-        )
+        if include_classification:
+            writer.writerow(
+                [
+                    rec.work_date,
+                    _safe_csv_cell(emp.employee_code),
+                    _safe_csv_cell(emp.full_name),
+                    to_wib_iso(rec.check_in_at) or "",
+                    rec.check_in_status or "",
+                    to_wib_iso(rec.check_out_at) or "",
+                    rec.check_out_status or "",
+                    "" if duration is None else duration,
+                ]
+            )
+        else:
+            writer.writerow(
+                [
+                    rec.work_date,
+                    _safe_csv_cell(emp.employee_code),
+                    _safe_csv_cell(emp.full_name),
+                    to_wib_iso(rec.check_in_at) or "",
+                    to_wib_iso(rec.check_out_at) or "",
+                    "" if duration is None else duration,
+                ]
+            )
 
     tag = month.strip() if month and month.strip() else "absensi"
     safe_tag = re.sub(r"[^0-9A-Za-z_-]", "_", tag)

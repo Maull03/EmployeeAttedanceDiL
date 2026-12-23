@@ -77,6 +77,7 @@ def client():
     with (
         patch("app.services.recognizer.load_recognizer", return_value=mock_recognizer),
         patch("app.services.landmarks.load_landmark_extractor", return_value=None),
+        patch("app.core.config.settings.FACE_VERIFICATION_RELEASE_APPROVED", True),
     ):
         app = create_app()
         app.dependency_overrides[get_db] = override_get_db

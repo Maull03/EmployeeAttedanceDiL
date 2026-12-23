@@ -4,7 +4,8 @@ from __future__ import annotations
 import json
 import threading
 from dataclasses import asdict, is_dataclass
-from datetime import datetime, timezone
+from datetime import datetime, time, timezone
+from typing import Literal
 from zoneinfo import ZoneInfo
 
 from sqlalchemy.exc import IntegrityError
@@ -20,6 +21,33 @@ _ATTENDANCE_WRITE_LOCK = threading.Lock()
 
 def _wib_tz() -> ZoneInfo:
     return ZoneInfo(settings.TIMEZONE)
+
+
+def _work_tz() -> ZoneInfo:
+    return ZoneInfo(settings.WORK_TIMEZONE)
+
+
+def _parse_hhmm(value: str) -> tuple[int, int]:
+    parts = value.strip().split(":")
+    if len(parts) != 2:
+        raise ValueError(f"Invalid HH:MM schedule value: {value}")
+    return int(parts[0]), int(parts[1])
+
+
+def classify_check_in(ts: datetime) -> Literal["ON_TIME", "LATE"]:
+    """Classify check-in timestamp in WORK_TIMEZONE: <= WORK_START_TIME is ON_TIME."""
+    aware = ts.replace(tzinfo=timezone.utc) if ts.tzinfo is None else ts
+    local_time = aware.astimezone(_work_tz()).time()
+    start_h, start_m = _parse_hhmm(settings.WORK_START_TIME)
+    return "ON_TIME" if local_time <= time(start_h, start_m, 0) else "LATE"
+
+
+def classify_check_out(ts: datetime) -> Literal["EARLY_DEPARTURE", "ON_TIME"]:
+    """Classify check-out timestamp in WORK_TIMEZONE: < WORK_END_TIME is EARLY_DEPARTURE."""
+    aware = ts.replace(tzinfo=timezone.utc) if ts.tzinfo is None else ts
+    local_time = aware.astimezone(_work_tz()).time()
+    end_h, end_m = _parse_hhmm(settings.WORK_END_TIME)
+    return "EARLY_DEPARTURE" if local_time < time(end_h, end_m, 0) else "ON_TIME"
 
 
 def today_wib() -> str:
@@ -93,17 +121,20 @@ def record_check_in(
                 raise AppError(
                     409, "ALREADY_CHECKED_IN", "Anda sudah absen masuk hari ini."
                 )
+            check_in_status = classify_check_in(ts)
             if record is None:
                 record = AttendanceRecord(
                     employee_id=employee_id,
                     work_date=work_date,
                     check_in_at=ts,
                     check_in_distance=match_distance,
+                    check_in_status=check_in_status,
                 )
                 db.add(record)
             else:
                 record.check_in_at = ts
                 record.check_in_distance = match_distance
+                record.check_in_status = check_in_status
             db.commit()
             db.refresh(record)
             return record
@@ -149,6 +180,7 @@ def record_check_out(
             )
         record.check_out_at = ts
         record.check_out_distance = match_distance
+        record.check_out_status = classify_check_out(ts)
         db.commit()
         db.refresh(record)
         return record
@@ -181,6 +213,8 @@ def get_today_attendance_summary(db: Session) -> list[dict]:
                 "work_date": work_date,
                 "check_in_at": to_wib_iso(rec.check_in_at) if rec else None,
                 "check_out_at": to_wib_iso(rec.check_out_at) if rec else None,
+                "check_in_status": rec.check_in_status if rec else None,
+                "check_out_status": rec.check_out_status if rec else None,
             }
         )
     return items

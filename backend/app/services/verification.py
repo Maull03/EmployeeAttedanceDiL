@@ -26,6 +26,7 @@ from app.services.video import (
     DecodedVideo,
     VideoValidationError,
     decode_video,
+    infer_video_suffix,
     temporary_video_file,
     validate_video_upload,
 )
@@ -183,9 +184,10 @@ class VerificationPipeline:
                 max_video_mb=self._settings.MAX_VIDEO_MB,
             )
 
+        video_suffix = infer_video_suffix(filename, content_type)
         with temporary_video_file(
             video_source,
-            suffix=".mp4",
+            suffix=video_suffix,
             max_video_mb=self._settings.MAX_VIDEO_MB,
         ) as tmp_path:
             return self._verify_decoded_path(

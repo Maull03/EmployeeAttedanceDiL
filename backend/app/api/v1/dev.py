@@ -17,6 +17,7 @@ from app.services.liveness import (
 from app.services.video import (
     VideoValidationError,
     decode_video,
+    infer_video_suffix,
     temporary_video_file,
     validate_video_upload,
 )
@@ -44,7 +45,8 @@ def analyze_video(request: Request, video: UploadFile = File(...)) -> dict:
             max_video_mb=settings.MAX_VIDEO_MB,
         )
         t0 = time.perf_counter()
-        with temporary_video_file(raw, suffix=".mp4", max_video_mb=settings.MAX_VIDEO_MB) as tmp:
+        video_suffix = infer_video_suffix(video.filename, video.content_type)
+        with temporary_video_file(raw, suffix=video_suffix, max_video_mb=settings.MAX_VIDEO_MB) as tmp:
             decoded = decode_video(
                 tmp,
                 max_duration_s=settings.LIVENESS_WINDOW_SECONDS + settings.WINDOW_TOLERANCE_SECONDS,

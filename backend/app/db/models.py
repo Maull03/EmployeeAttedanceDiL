@@ -81,6 +81,26 @@ class AttendanceRecord(Base):
     check_out_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     check_in_distance: Mapped[float | None] = mapped_column(Float, nullable=True)
     check_out_distance: Mapped[float | None] = mapped_column(Float, nullable=True)
+    check_in_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    check_out_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
+
+
+class KioskSession(Base):
+    __tablename__ = "kiosk_sessions"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    session_id: Mapped[str] = mapped_column(String(36), unique=True, index=True, nullable=False)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    workstation_label: Mapped[str] = mapped_column(
+        String(128), nullable=False, default="Office Workstation"
+    )
+    issued_by_admin_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("admins.id"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
 class VerificationAttempt(Base):
