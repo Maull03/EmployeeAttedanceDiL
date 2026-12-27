@@ -5,9 +5,13 @@ from pydantic import BaseModel, field_validator
 
 
 class CreateEmployeeRequest(BaseModel):
-    employee_code: str
+    employee_code: str | None = None
     full_name: str
     position: str = ""
+
+
+class NextEmployeeCodeResponse(BaseModel):
+    employee_code: str
 
 
 class UpdateEmployeeRequest(BaseModel):

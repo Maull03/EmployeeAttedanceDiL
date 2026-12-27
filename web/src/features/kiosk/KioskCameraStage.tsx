@@ -34,6 +34,7 @@ interface KioskCameraStageProps {
   remainingRecordSec: number;
   progressPct: number;
   verifyResult: VerifyResponse | null;
+  resultWasDryRun: boolean;
   resultCountdown: number;
   onCancelScan: () => void;
   onRepeatScan: () => void;
@@ -49,6 +50,7 @@ export function KioskCameraStage({
   remainingRecordSec,
   progressPct,
   verifyResult,
+  resultWasDryRun,
   resultCountdown,
   onCancelScan,
   onRepeatScan,
@@ -377,7 +379,11 @@ export function KioskCameraStage({
                 </div>
 
                 <h2 className="kiosk-result-title">
-                  {accepted ? 'Absensi Berhasil' : 'Absensi Ditolak'}
+                  {accepted
+                    ? resultWasDryRun
+                      ? 'Verifikasi Uji Coba Berhasil'
+                      : 'Absensi Berhasil'
+                    : 'Absensi Ditolak'}
                 </h2>
 
                 {accepted && verifyResult.employee && (
@@ -408,6 +414,14 @@ export function KioskCameraStage({
                       <div className="kiosk-result-time tabular">
                         {formatIsoTimeWib(verifyResult.attendance.at)}
                       </div>
+                    )}
+                    {resultWasDryRun && (
+                      <span
+                        className="badge badge-warning"
+                        data-testid="result-dry-run-badge"
+                      >
+                        Mode Uji Coba · Tidak disimpan ke database absensi
+                      </span>
                     )}
                   </div>
                 )}

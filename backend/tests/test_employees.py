@@ -135,3 +135,113 @@ def test_reactivate_employee(client: TestClient, auth_headers: dict):
 def test_employees_require_auth(client: TestClient):
     resp = client.get("/api/v1/employees")
     assert resp.status_code == 401
+
+
+def test_next_code_and_auto_generate_employee_code(client: TestClient, auth_headers: dict):
+    # Empty or after non-EMP codes -> starts at EMP001 or continues from highest EMP<digits>
+    preview0 = client.get("/api/v1/employees/next-code", headers=auth_headers)
+    assert preview0.status_code == 200
+    assert preview0.json()["employee_code"] == "EMP001"
+
+    # Seed mixed padding like EMP0004 alongside standard EMP codes
+    _create_emp(client, auth_headers, code="EMP001", name="Satu")
+    _create_emp(client, auth_headers, code="EMP0004", name="Empat")
+
+    preview1 = client.get("/api/v1/employees/next-code", headers=auth_headers)
+    assert preview1.status_code == 200
+    assert preview1.json()["employee_code"] == "EMP005"
+
+    # Omit employee_code -> auto-assigned EMP005
+    r_auto1 = client.post(
+        "/api/v1/employees",
+        json={"full_name": "Lima", "position": "Engineer"},
+        headers=auth_headers,
+    )
+    assert r_auto1.status_code == 201
+    assert r_auto1.json()["employee_code"] == "EMP005"
+
+    # Empty/whitespace employee_code -> auto-assigned EMP006
+    r_auto2 = client.post(
+        "/api/v1/employees",
+        json={"employee_code": "   ", "full_name": "Enam"},
+        headers=auth_headers,
+    )
+    assert r_auto2.status_code == 201
+    assert r_auto2.json()["employee_code"] == "EMP006"
+
+
+def test_create_employee_blank_name_rejected(client: TestClient, auth_headers: dict):
+    resp = client.post(
+        "/api/v1/employees",
+        json={"full_name": "   "},
+        headers=auth_headers,
+    )
+    assert resp.status_code == 422
+    assert resp.json()["code"] == "VALIDATION_ERROR"
+
+
+def test_delete_employee_permanent_removes_record_and_dependencies(
+    client: TestClient, auth_headers: dict, db_session
+):
+    from datetime import datetime, timezone
+    from unittest.mock import patch
+
+    import numpy as np
+
+    from app.db.models import AttendanceRecord, FaceEmbedding
+
+    r = _create_emp(client, auth_headers, code="EMP099", name="Hapus Saya")
+    emp_id = r.json()["id"]
+
+    db_session.add(
+        FaceEmbedding(
+            employee_id=emp_id,
+            embedding=np.zeros(512, dtype=np.float32).tobytes(),
+            pose="front",
+        )
+    )
+    db_session.add(
+        AttendanceRecord(
+            employee_id=emp_id,
+            work_date="2026-12-27",
+            check_in_at=datetime.now(tz=timezone.utc),
+        )
+    )
+    db_session.commit()
+
+    with patch.object(client.app.state.embedding_cache, "refresh") as refresh_mock:
+        del_resp = client.delete(
+            f"/api/v1/employees/{emp_id}?permanent=true",
+            headers=auth_headers,
+        )
+    assert del_resp.status_code == 200
+    assert del_resp.json()["id"] == emp_id
+    refresh_mock.assert_called_once()
+
+    assert client.get(f"/api/v1/employees/{emp_id}", headers=auth_headers).status_code == 404
+    assert db_session.query(FaceEmbedding).filter_by(employee_id=emp_id).count() == 0
+    assert db_session.query(AttendanceRecord).filter_by(employee_id=emp_id).count() == 0
+
+
+def test_soft_delete_and_reactivate_refresh_embedding_cache(
+    client: TestClient, auth_headers: dict
+):
+    from unittest.mock import patch
+
+    r = _create_emp(client, auth_headers, code="EMP088", name="Cache Sync")
+    emp_id = r.json()["id"]
+
+    with patch.object(client.app.state.embedding_cache, "refresh") as refresh_mock:
+        r_del = client.delete(f"/api/v1/employees/{emp_id}", headers=auth_headers)
+        assert r_del.status_code == 200
+        assert r_del.json()["is_active"] is False
+
+        r_act = client.patch(
+            f"/api/v1/employees/{emp_id}",
+            json={"is_active": True},
+            headers=auth_headers,
+        )
+        assert r_act.status_code == 200
+        assert r_act.json()["is_active"] is True
+
+        assert refresh_mock.call_count == 2

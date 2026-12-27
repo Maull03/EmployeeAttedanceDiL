@@ -3,22 +3,25 @@ from __future__ import annotations
 
 import io
 import logging
+import re
 from datetime import datetime, timezone
 
 import cv2
 import numpy as np
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.core.security import require_admin
-from app.db.models import Employee, FaceEmbedding
+from app.db.models import AttendanceRecord, Employee, FaceEmbedding
 from app.db.session import get_db
 from app.schemas.employees import (
     CreateEmployeeRequest,
     EmployeeResponse,
     FaceInfoResponse,
     FaceResultItem,
+    NextEmployeeCodeResponse,
     RegisterFaceResponse,
     UpdateEmployeeRequest,
 )
@@ -70,6 +73,39 @@ def _get_employee_or_404(db: Session, employee_id: int) -> Employee:
     return emp
 
 
+def _refresh_embedding_cache(request: Request, db: Session) -> None:
+    cache = getattr(request.app.state, "embedding_cache", None)
+    if cache is not None:
+        cache.refresh(db)
+
+
+def generate_next_employee_code(
+    db: Session,
+    *,
+    prefix: str = "EMP",
+    width: int = 3,
+) -> str:
+    """Return next sequential code matching existing `<prefix><digits>` format."""
+    rows = db.query(Employee.employee_code).all()
+    existing_upper = {code.strip().upper() for (code,) in rows if code}
+    pattern = re.compile(rf"^{re.escape(prefix)}(\d+)$", re.IGNORECASE)
+
+    max_num = 0
+    for (code,) in rows:
+        if not code:
+            continue
+        match = pattern.match(code.strip())
+        if match:
+            max_num = max(max_num, int(match.group(1)))
+
+    next_num = max_num + 1
+    while True:
+        candidate = f"{prefix}{next_num:0{width}d}"
+        if candidate.upper() not in existing_upper:
+            return candidate
+        next_num += 1
+
+
 @router.get("", response_model=list[EmployeeResponse])
 def list_employees(
     search: str = Query(default=""),
@@ -85,7 +121,16 @@ def list_employees(
         q = q.filter(
             Employee.full_name.ilike(like) | Employee.employee_code.ilike(like)
         )
-    return [_employee_response(e) for e in q.all()]
+    return [_employee_response(e) for e in q.order_by(Employee.id.asc()).all()]
+
+
+@router.get("/next-code", response_model=NextEmployeeCodeResponse)
+def get_next_employee_code(
+    db: Session = Depends(get_db),
+    _admin=Depends(require_admin),
+) -> NextEmployeeCodeResponse:
+    """Preview the next auto-generated employee code in EMPxxx format."""
+    return NextEmployeeCodeResponse(employee_code=generate_next_employee_code(db))
 
 
 @router.post("", response_model=EmployeeResponse, status_code=201)
@@ -94,17 +139,52 @@ def create_employee(
     db: Session = Depends(get_db),
     _admin=Depends(require_admin),
 ) -> EmployeeResponse:
-    if db.query(Employee).filter_by(employee_code=body.employee_code).first():
-        raise AppError(409, "EMPLOYEE_CODE_EXISTS", "Kode karyawan sudah digunakan.")
-    emp = Employee(
-        employee_code=body.employee_code,
-        full_name=body.full_name,
-        position=body.position or None,
-    )
-    db.add(emp)
-    db.commit()
-    db.refresh(emp)
-    return _employee_response(emp)
+    full_name = body.full_name.strip()
+    if not full_name:
+        raise AppError(422, "VALIDATION_ERROR", "Nama lengkap wajib diisi.")
+
+    raw_code = (body.employee_code or "").strip()
+    position = (body.position or "").strip() or None
+
+    if raw_code:
+        if db.query(Employee).filter_by(employee_code=raw_code).first():
+            raise AppError(409, "EMPLOYEE_CODE_EXISTS", "Kode karyawan sudah digunakan.")
+        emp = Employee(
+            employee_code=raw_code,
+            full_name=full_name,
+            position=position,
+        )
+        db.add(emp)
+        try:
+            db.commit()
+        except IntegrityError as exc:
+            db.rollback()
+            raise AppError(409, "EMPLOYEE_CODE_EXISTS", "Kode karyawan sudah digunakan.") from exc
+        db.refresh(emp)
+        return _employee_response(emp)
+
+    # Auto-generate next EMPxxx code with retry on concurrent insert collisions.
+    last_err: IntegrityError | None = None
+    for _ in range(3):
+        candidate = generate_next_employee_code(db)
+        emp = Employee(
+            employee_code=candidate,
+            full_name=full_name,
+            position=position,
+        )
+        db.add(emp)
+        try:
+            db.commit()
+            db.refresh(emp)
+            return _employee_response(emp)
+        except IntegrityError as exc:
+            db.rollback()
+            last_err = exc
+    raise AppError(
+        409,
+        "EMPLOYEE_CODE_EXISTS",
+        "Gagal membuat kode karyawan otomatis. Silakan coba lagi.",
+    ) from last_err
 
 
 @router.get("/{employee_id}", response_model=EmployeeResponse)
@@ -121,45 +201,71 @@ def get_employee(
 def update_employee(
     employee_id: int,
     body: UpdateEmployeeRequest,
+    request: Request,
     db: Session = Depends(get_db),
     _admin=Depends(require_admin),
 ) -> EmployeeResponse:
     emp = _get_employee_or_404(db, employee_id)
+    active_changed = False
 
     if body.employee_code is not None:
+        cleaned_code = body.employee_code.strip()
+        if not cleaned_code:
+            raise AppError(422, "VALIDATION_ERROR", "Kode karyawan wajib diisi.")
         conflict = (
             db.query(Employee)
-            .filter(Employee.employee_code == body.employee_code, Employee.id != employee_id)
+            .filter(Employee.employee_code == cleaned_code, Employee.id != employee_id)
             .first()
         )
         if conflict:
             raise AppError(409, "EMPLOYEE_CODE_EXISTS", "Kode karyawan sudah digunakan.")
-        emp.employee_code = body.employee_code
+        emp.employee_code = cleaned_code
 
     if body.full_name is not None:
-        emp.full_name = body.full_name
+        cleaned_name = body.full_name.strip()
+        if not cleaned_name:
+            raise AppError(422, "VALIDATION_ERROR", "Nama lengkap wajib diisi.")
+        emp.full_name = cleaned_name
     if body.position is not None:
-        emp.position = body.position or None
+        emp.position = body.position.strip() or None
     if body.is_active is not None:
+        if emp.is_active != body.is_active:
+            active_changed = True
         emp.is_active = body.is_active
 
     emp.updated_at = datetime.now(tz=timezone.utc)
     db.commit()
     db.refresh(emp)
+    if active_changed:
+        _refresh_embedding_cache(request, db)
     return _employee_response(emp)
 
 
 @router.delete("/{employee_id}", response_model=EmployeeResponse)
 def delete_employee(
     employee_id: int,
+    request: Request,
+    permanent: bool = Query(default=False),
     db: Session = Depends(get_db),
     _admin=Depends(require_admin),
 ) -> EmployeeResponse:
     emp = _get_employee_or_404(db, employee_id)
+
+    if permanent:
+        resp = _employee_response(emp)
+        db.query(AttendanceRecord).filter_by(employee_id=employee_id).delete(
+            synchronize_session=False
+        )
+        db.delete(emp)
+        db.commit()
+        _refresh_embedding_cache(request, db)
+        return resp
+
     emp.is_active = False
     emp.updated_at = datetime.now(tz=timezone.utc)
     db.commit()
     db.refresh(emp)
+    _refresh_embedding_cache(request, db)
     return _employee_response(emp)
 
 

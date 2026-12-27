@@ -42,6 +42,7 @@ export function KioskPage({
   const [progressPct, setProgressPct] = useState(0);
   const [remainingRecordSec, setRemainingRecordSec] = useState(5);
   const [verifyResult, setVerifyResult] = useState<VerifyResponse | null>(null);
+  const [resultWasDryRun, setResultWasDryRun] = useState(false);
   const [resultCountdown, setResultCountdown] = useState(resultAutoCloseSeconds);
   const [flowError, setFlowError] = useState<string | null>(null);
 
@@ -138,6 +139,7 @@ export function KioskPage({
     setProgressPct(0);
     setRemainingRecordSec(5);
     setVerifyResult(null);
+    setResultWasDryRun(false);
     setResultCountdown(resultAutoCloseSeconds);
     setFlowError(null);
   }, [camera, clearTimers, prepareSeconds, resultAutoCloseSeconds]);
@@ -197,10 +199,11 @@ export function KioskPage({
       setPhase('uploading');
 
       const formData = new FormData();
+      const useDryRun = !isReleaseApproved;
       formData.append('challenge_id', ch.challenge_id);
       formData.append('video', clip.file, clip.file.name);
       // Demo dry_run when release gate is locked; operational when explicitly approved
-      formData.append('dry_run', isReleaseApproved ? 'false' : 'true');
+      formData.append('dry_run', useDryRun ? 'true' : 'false');
 
       const res = await apiRequest<VerifyResponse>('/attendance/verify', {
         method: 'POST',
@@ -218,10 +221,13 @@ export function KioskPage({
         return;
       }
 
+      const detectedDryRun =
+        useDryRun || /\(uji coba\)/i.test(res.message || '');
+      setResultWasDryRun(detectedDryRun);
       setVerifyResult(res);
       setPhase('result');
 
-      if (res.status === 'accepted' && isKioskAuthorized) {
+      if (res.status === 'accepted' && !detectedDryRun && isKioskAuthorized) {
         void refetchToday();
       }
     },
@@ -386,6 +392,7 @@ export function KioskPage({
             remainingRecordSec={remainingRecordSec}
             progressPct={progressPct}
             verifyResult={verifyResult}
+            resultWasDryRun={resultWasDryRun}
             resultCountdown={resultCountdown}
             onCancelScan={resetFlow}
             onRepeatScan={handleRepeatScan}

@@ -411,7 +411,8 @@ describe('Web Kiosk Redesign (feat/ui-redesign visual parity & 11-state UX)', ()
 
     await waitFor(() => {
       expect(screen.getByTestId('verify-result')).toBeInTheDocument();
-      expect(screen.getByText('Absensi Berhasil')).toBeInTheDocument();
+      expect(screen.getByText('Verifikasi Uji Coba Berhasil')).toBeInTheDocument();
+      expect(screen.getByTestId('result-dry-run-badge')).toBeInTheDocument();
       expect(screen.getByText('Raka Pratama')).toBeInTheDocument();
       expect(screen.getByText('EMP-007')).toBeInTheDocument();
       expect(screen.getByText('Tepat Waktu')).toBeInTheDocument();
@@ -510,5 +511,93 @@ describe('Web Kiosk Redesign (feat/ui-redesign visual parity & 11-state UX)', ()
 
       unmount();
     }
+  });
+
+  it('submits dry_run=false and displays operational Absensi Berhasil when release gate is approved', async () => {
+    mockStartVideoRecording.mockReturnValue({
+      promise: Promise.resolve({
+        file: new File([new Uint8Array(2048)], 'scan.webm', { type: 'video/webm' }),
+        mimeType: 'video/webm',
+        durationMs: 5000,
+        sizeBytes: 2048,
+      }),
+      cancel: vi.fn(),
+      stopEarly: vi.fn(),
+    });
+
+    const capture: { body: FormData | null; todayCalls: number } = { body: null, todayCalls: 0 };
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+      const url = String(input);
+      if (url.includes('/workstation/status')) {
+        return Promise.resolve(
+          okJson({
+            kiosk_authorized: true,
+            session_id: 's1',
+            workstation_label: 'PC-01',
+            expires_at: '2026-12-24T23:59:59+07:00',
+            face_verification_release_approved: true,
+            work_schedule: { timezone: 'Asia/Jakarta', work_start_time: '08:00', work_end_time: '15:30' },
+          }),
+        );
+      }
+      if (url.includes('/attendance/today')) {
+        capture.todayCalls += 1;
+        return Promise.resolve(okJson([]));
+      }
+      if (url.includes('/attendance/challenge')) {
+        return Promise.resolve(
+          okJson({
+            challenge_id: 'ch-op',
+            kind: 'blink',
+            sequence: null,
+            instruction: 'Silakan berkedip',
+            window_seconds: 5,
+            expires_at: '2026-12-24T12:00:30+07:00',
+          }),
+        );
+      }
+      if (url.includes('/attendance/verify')) {
+        capture.body = init?.body instanceof FormData ? init.body : null;
+        return Promise.resolve(
+          okJson({
+            status: 'accepted',
+            reason: null,
+            message: 'Absen masuk berhasil',
+            employee: { id: 6, full_name: 'Pegawai Baru', employee_code: 'EMP-006' },
+            attendance: {
+              type: 'check_in',
+              at: '2026-12-24T07:55:00+07:00',
+              work_date: '2026-12-24',
+              classification: 'ON_TIME',
+              check_in_status: 'ON_TIME',
+              check_out_status: null,
+            },
+            debug: null,
+          }),
+        );
+      }
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`));
+    });
+
+    renderKiosk({ prepareSeconds: 0, resultAutoCloseSeconds: 10 });
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Mulai Pindai/i })).toBeEnabled();
+    });
+
+    const initialTodayCalls = capture.todayCalls;
+    fireEvent.click(screen.getByRole('button', { name: /Mulai Pindai/i }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('verify-result')).toBeInTheDocument();
+      expect(screen.getByText('Absensi Berhasil')).toBeInTheDocument();
+    });
+
+    expect(capture.body?.get('dry_run')).toBe('false');
+    expect(screen.queryByTestId('result-dry-run-badge')).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(capture.todayCalls).toBeGreaterThan(initialTodayCalls);
+    });
   });
 });

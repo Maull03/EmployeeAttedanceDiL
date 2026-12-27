@@ -67,6 +67,10 @@ export interface Employee {
   updated_at?: string;
 }
 
+export interface NextEmployeeCodeResponse {
+  employee_code: string;
+}
+
 export interface FaceInfoResponse {
   count: number;
   updated_at: string;
