@@ -9,4 +9,5 @@ Thumbs.db
 
 *.docx
 
-/docs
+/docs/*
+!/docs/final/

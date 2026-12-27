@@ -200,8 +200,15 @@ export interface EvaluationSummary {
       total_valid_trials?: number;
       total_target_trials?: number;
       technical_excluded?: number;
+      overall_accuracy_percent?: number;
       accuracy_percent?: number;
       matrix_complete?: boolean;
+      incomplete_scenarios?: string[];
+    };
+    experiment_matrix?: {
+      complete?: boolean;
+      target_total?: number;
+      actual_valid_total?: number;
       incomplete_scenarios?: string[];
     };
     eer?: {

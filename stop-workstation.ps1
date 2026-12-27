@@ -21,6 +21,6 @@ foreach ($procId in $pids) {
             Write-Warning "Skipping PID $procId (does not match uvicorn app.main:app)."
         }
     } catch {
-        Write-Warning "Could not stop PID $procId: $_"
+        Write-Warning "Could not stop PID ${procId}: $_"
     }
 }
