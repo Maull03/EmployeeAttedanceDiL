@@ -181,7 +181,7 @@ def test_create_employee_blank_name_rejected(client: TestClient, auth_headers: d
 
 
 def test_delete_employee_permanent_removes_record_and_dependencies(
-    client: TestClient, auth_headers: dict, db_session
+    client: TestClient, auth_headers: dict
 ):
     from datetime import datetime, timezone
     from unittest.mock import patch
@@ -189,38 +189,43 @@ def test_delete_employee_permanent_removes_record_and_dependencies(
     import numpy as np
 
     from app.db.models import AttendanceRecord, FaceEmbedding
+    from app.db.session import SessionLocal
 
     r = _create_emp(client, auth_headers, code="EMP099", name="Hapus Saya")
     emp_id = r.json()["id"]
 
-    db_session.add(
-        FaceEmbedding(
-            employee_id=emp_id,
-            embedding=np.zeros(512, dtype=np.float32).tobytes(),
-            pose="front",
+    db = SessionLocal()
+    try:
+        db.add(
+            FaceEmbedding(
+                employee_id=emp_id,
+                embedding=np.zeros(512, dtype=np.float32).tobytes(),
+                pose="front",
+            )
         )
-    )
-    db_session.add(
-        AttendanceRecord(
-            employee_id=emp_id,
-            work_date="2026-12-27",
-            check_in_at=datetime.now(tz=timezone.utc),
+        db.add(
+            AttendanceRecord(
+                employee_id=emp_id,
+                work_date="2026-12-27",
+                check_in_at=datetime.now(tz=timezone.utc),
+            )
         )
-    )
-    db_session.commit()
+        db.commit()
 
-    with patch.object(client.app.state.embedding_cache, "refresh") as refresh_mock:
-        del_resp = client.delete(
-            f"/api/v1/employees/{emp_id}?permanent=true",
-            headers=auth_headers,
-        )
-    assert del_resp.status_code == 200
-    assert del_resp.json()["id"] == emp_id
-    refresh_mock.assert_called_once()
+        with patch.object(client.app.state.embedding_cache, "refresh") as refresh_mock:
+            del_resp = client.delete(
+                f"/api/v1/employees/{emp_id}?permanent=true",
+                headers=auth_headers,
+            )
+        assert del_resp.status_code == 200
+        assert del_resp.json()["id"] == emp_id
+        refresh_mock.assert_called_once()
 
-    assert client.get(f"/api/v1/employees/{emp_id}", headers=auth_headers).status_code == 404
-    assert db_session.query(FaceEmbedding).filter_by(employee_id=emp_id).count() == 0
-    assert db_session.query(AttendanceRecord).filter_by(employee_id=emp_id).count() == 0
+        assert client.get(f"/api/v1/employees/{emp_id}", headers=auth_headers).status_code == 404
+        assert db.query(FaceEmbedding).filter_by(employee_id=emp_id).count() == 0
+        assert db.query(AttendanceRecord).filter_by(employee_id=emp_id).count() == 0
+    finally:
+        db.close()
 
 
 def test_soft_delete_and_reactivate_refresh_embedding_cache(

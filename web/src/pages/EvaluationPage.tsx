@@ -39,6 +39,11 @@ export function EvaluationPage() {
   };
 
   const overall = summary?.breakdown?.overall;
+  const experimentMatrix = summary?.breakdown?.experiment_matrix;
+  const matrixComplete =
+    experimentMatrix?.complete ?? overall?.matrix_complete ?? false;
+  const overallAccuracy =
+    overall?.overall_accuracy_percent ?? overall?.accuracy_percent ?? 0;
   const eer = summary?.breakdown?.eer;
 
   return (
@@ -47,7 +52,7 @@ export function EvaluationPage() {
         <div>
           <h1 className="page-title">Evaluasi Biometrik (168 Percobaan)</h1>
           <p className="page-subtitle">
-            Ringkasan FAR, FRR, Attack Rejection Rate, Accuracy, dan status EER. Data reproduksi FA-2 dikecualikan otomatis.
+            Ringkasan FAR, FRR, Attack Rejection Rate, Accuracy, dan status EER. Data reproduksi FA-2 dikelola terpisah pada branch diagnostik.
           </p>
         </div>
         <button type="button" className="btn btn-primary" disabled={exporting} onClick={() => void handleExport()}>
@@ -65,7 +70,7 @@ export function EvaluationPage() {
         <div className="kpi-card">
           <span className="kpi-label">Matriks 168</span>
           <span className="kpi-value" style={{ fontSize: 20 }}>
-            {overall?.matrix_complete ? 'Lengkap' : 'Belum Lengkap'}
+            {matrixComplete ? 'Lengkap' : 'Belum Lengkap'}
           </span>
           <span className="kpi-hint">
             Eksklusi teknis: {overall?.technical_excluded ?? 0}
@@ -73,7 +78,7 @@ export function EvaluationPage() {
         </div>
         <div className="kpi-card">
           <span className="kpi-label">Akurasi Keseluruhan</span>
-          <span className="kpi-value tabular">{overall?.accuracy_percent ?? 0}%</span>
+          <span className="kpi-value tabular">{overallAccuracy}%</span>
           <span className="kpi-hint">Dari data tersimpan aktual</span>
         </div>
         <div className="kpi-card">
