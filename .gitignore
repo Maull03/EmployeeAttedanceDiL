@@ -11,3 +11,7 @@ Thumbs.db
 
 /docs/*
 !/docs/final/
+
+# Local QA execution artifacts & temporary DB
+artifacts/qa/evidence/
+backend/data/qa_execution.db*

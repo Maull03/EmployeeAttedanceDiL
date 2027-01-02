@@ -1,12 +1,15 @@
-import { describe, expect, it } from 'vitest';
+import { act, renderHook } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   isLogitechDevice,
+  PREFERRED_CAMERA_STORAGE_KEY,
   selectCameraDevice,
 } from '@/features/camera/cameraManager';
 import {
   mimeToExtensionAndType,
   negotiateVideoMimeType,
 } from '@/features/camera/mediaRecorder';
+import { useWorkstationCamera } from '@/features/camera/useWorkstationCamera';
 
 function makeDevice(deviceId: string, label: string, kind: MediaDeviceKind = 'videoinput'): MediaDeviceInfo {
   return {
@@ -87,5 +90,92 @@ describe('MediaRecorder MIME negotiation & extension mapping', () => {
       contentType: 'video/mp4',
       filename: 'scan.mp4',
     });
+  });
+});
+
+function makeFakeStream(deviceId = 'fallback-cam'): MediaStream {
+  const track = {
+    stop: vi.fn(),
+    addEventListener: vi.fn(),
+    getSettings: () => ({ deviceId }),
+  };
+  return {
+    getTracks: () => [track],
+    getVideoTracks: () => [track],
+  } as unknown as MediaStream;
+}
+
+describe('useWorkstationCamera fallback & error mapping', () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it('falls back from stale savedDeviceId (NotFoundError) to relaxed video-only stream without audio', async () => {
+    window.localStorage.setItem(PREFERRED_CAMERA_STORAGE_KEY, 'stale-usb-id');
+    const calls: MediaStreamConstraints[] = [];
+    const getUserMedia = vi.fn(async (constraints: MediaStreamConstraints) => {
+      calls.push(constraints);
+      if (calls.length === 1) {
+        const err = new Error('Requested device not found');
+        err.name = 'NotFoundError';
+        throw err;
+      }
+      if (calls.length === 2) {
+        const err = new Error('Constraint unsupported');
+        err.name = 'OverconstrainedError';
+        throw err;
+      }
+      return makeFakeStream('fallback-cam');
+    });
+
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia,
+        enumerateDevices: vi.fn(async () => [makeDevice('fallback-cam', 'USB Camera')]),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      },
+    });
+
+    const { result } = renderHook(() => useWorkstationCamera(false));
+    await act(async () => {
+      await result.current.activateCamera();
+    });
+
+    expect(calls).toHaveLength(3);
+    expect(calls.every((c) => c.audio === false)).toBe(true);
+    expect(calls[2]).toEqual({ video: true, audio: false });
+    expect(result.current.status).toBe('ready');
+    expect(result.current.selectedDevice?.deviceId).toBe('fallback-cam');
+  });
+
+  it('maps NotReadableError to busy and NotAllowedError to permission_denied', async () => {
+    const getUserMedia = vi
+      .fn()
+      .mockRejectedValueOnce(Object.assign(new Error('in use'), { name: 'NotReadableError' }))
+      .mockRejectedValueOnce(Object.assign(new Error('denied'), { name: 'NotAllowedError' }));
+
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: {
+        getUserMedia,
+        enumerateDevices: vi.fn(async () => []),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      },
+    });
+
+    const { result } = renderHook(() => useWorkstationCamera(false));
+    await act(async () => {
+      await result.current.activateCamera();
+    });
+    expect(result.current.status).toBe('busy');
+
+    await act(async () => {
+      await result.current.activateCamera();
+    });
+    expect(result.current.status).toBe('permission_denied');
   });
 });
