@@ -1,0 +1,182 @@
+[
+  {
+    "id": "WB-W01",
+    "group": "WB-WIB",
+    "path_or_aspect": "1-2-3-4-9 (MASUK <= 08:00:00)",
+    "status": "PASS",
+    "execution_mode": "isolated_pytest_python_script",
+    "actual_result": "07:59:59->ON_TIME; 08:00:00->ON_TIME",
+    "evidence_ref": "backend/app/services/attendance_service.py:classify_check_in",
+    "notes": ""
+  },
+  {
+    "id": "WB-W02",
+    "group": "WB-WIB",
+    "path_or_aspect": "1-2-3-5-9 (MASUK > 08:00:00)",
+    "status": "PASS",
+    "execution_mode": "isolated_pytest_python_script",
+    "actual_result": "08:00:01->LATE; 08:15:00->LATE",
+    "evidence_ref": "backend/app/services/attendance_service.py:classify_check_in",
+    "notes": ""
+  },
+  {
+    "id": "WB-W03",
+    "group": "WB-WIB",
+    "path_or_aspect": "1-2-6-7-9 (PULANG < 15:30:00)",
+    "status": "PASS",
+    "execution_mode": "isolated_pytest_python_script",
+    "actual_result": "15:18:10->EARLY_DEPARTURE; 15:29:59->EARLY_DEPARTURE",
+    "evidence_ref": "backend/app/services/attendance_service.py:classify_check_out",
+    "notes": ""
+  },
+  {
+    "id": "WB-W04",
+    "group": "WB-WIB",
+    "path_or_aspect": "1-2-6-8-9 (PULANG >= 15:30:00)",
+    "status": "PASS",
+    "execution_mode": "isolated_pytest_python_script",
+    "actual_result": "15:30:00->ON_TIME; 15:36:02->ON_TIME",
+    "evidence_ref": "backend/app/services/attendance_service.py:classify_check_out",
+    "notes": ""
+  },
+  {
+    "id": "WB-K01",
+    "group": "WB-Kiosk",
+    "path_or_aspect": "J-1: 1-2-11-12",
+    "status": "PASS",
+    "execution_mode": "isolated_pytest_python_script",
+    "actual_result": "expired->reason=CHALLENGE_EXPIRED; invalid_cookie->HTTP 403 (KIOSK_SESSION_INVALID); attendance_rows=0",
+    "evidence_ref": "backend/app/api/v1/attendance.py + test_attendance.py",
+    "notes": ""
+  },
+  {
+    "id": "WB-K02",
+    "group": "WB-Kiosk",
+    "path_or_aspect": "J-2: 1-2-3-11-12",
+    "status": "PASS",
+    "execution_mode": "isolated_pytest_python_script",
+    "actual_result": "0-byte mp4->HTTP 200, status=rejected, reason=VIDEO_INVALID",
+    "evidence_ref": "backend/app/services/verification.py + test_video.py",
+    "notes": ""
+  },
+  {
+    "id": "WB-K03",
+    "group": "WB-Kiosk",
+    "path_or_aspect": "J-3: 1-2-3-4-11-12",
+    "status": "PASS",
+    "execution_mode": "isolated_pytest_python_script",
+    "actual_result": "reason=MULTIPLE_FACES, liveness=None, facenet_ms=0 (stubbed route + verified in test_attendance.py)",
+    "evidence_ref": "backend/app/services/verification.py:verify_file + test_attendance.py",
+    "notes": "Isolates YOLO early-exit path; real 0-face tested in E2E."
+  },
+  {
+    "id": "WB-K04",
+    "group": "WB-Kiosk",
+    "path_or_aspect": "J-4: 1-2-3-4-5-11-12",
+    "status": "PASS",
+    "execution_mode": "isolated_pytest_python_script",
+    "actual_result": "reason=LIVENESS_FAILED, liveness.passed=False, facenet_ms=0 (FaceNet dilewati)",
+    "evidence_ref": "backend/app/services/verification.py + test_liveness.py",
+    "notes": ""
+  },
+  {
+    "id": "WB-K05",
+    "group": "WB-Kiosk",
+    "path_or_aspect": "J-5: 1-2-3-4-5-6-11-12",
+    "status": "PASS",
+    "execution_mode": "isolated_pytest_python_script",
+    "actual_result": "reason=FACE_NOT_REGISTERED, match_distance=1.12, employee=None",
+    "evidence_ref": "backend/app/services/matcher.py + test_challenge_matcher.py",
+    "notes": ""
+  },
+  {
+    "id": "WB-K07",
+    "group": "WB-Kiosk",
+    "path_or_aspect": "J-7: 1-2-3-4-5-6-7-8-10-12 (dry-run)",
+    "status": "PASS",
+    "execution_mode": "isolated_pytest_python_script",
+    "actual_result": "status=accepted, msg='Absen masuk berhasil (uji coba)', attendance_rows=0",
+    "evidence_ref": "backend/app/api/v1/attendance.py:609-643",
+    "notes": "Catatan arsitektur: di kode aktual, release gate (baris 414) dicek fail-fast sebelum decode/AI dan dry_run (baris 610) return sebelum anti-duplikasi (baris 646) — lebih aman dari Gambar 3.1."
+  },
+  {
+    "id": "WB-K08",
+    "group": "WB-Kiosk",
+    "path_or_aspect": "J-8: 1-2-3-4-5-6-7-8-9-12 (release=True in-memory)",
+    "status": "PASS",
+    "execution_mode": "isolated_pytest_python_script",
+    "actual_result": "status=accepted, msg='Absen masuk berhasil', attendance_rows=1 (in-memory only; config tetap false)",
+    "evidence_ref": "backend/app/api/v1/attendance.py:645-720",
+    "notes": "Diuji dengan monkeypatch sementara di SQLite memori; .env dan config.py tidak diubah (tetap false)."
+  },
+  {
+    "id": "WB-K06",
+    "group": "WB-Kiosk",
+    "path_or_aspect": "J-6: 1-2-3-4-5-6-7-11-12",
+    "status": "PASS",
+    "execution_mode": "isolated_pytest_python_script",
+    "actual_result": "reason=ALREADY_CHECKED_IN, employee=None, attendance_rows=1",
+    "evidence_ref": "backend/app/api/v1/attendance.py:645-680 + test_attendance.py",
+    "notes": ""
+  },
+  {
+    "id": "WB-S01",
+    "group": "WB-Security",
+    "path_or_aspect": "JWT HS256 480m & sessionStorage & bundle scan",
+    "status": "PASS",
+    "execution_mode": "isolated_pytest_python_script",
+    "actual_result": "alg=HS256, exp_min=480, sessionStorage=True, dist_js_scanned=1, secret_hits=0",
+    "evidence_ref": "backend/app/core/security.py + web/src/store/authStore.ts + web/dist",
+    "notes": ""
+  },
+  {
+    "id": "WB-S02",
+    "group": "WB-Security",
+    "path_or_aspect": "Cookie kiosk_session HttpOnly/SameSite=Strict/12h",
+    "status": "PASS",
+    "execution_mode": "isolated_pytest_python_script",
+    "actual_result": "HttpOnly=True, SameSite=Strict=True, Max-Age=43200=True, GET /employees w/ kiosk-only->HTTP 401",
+    "evidence_ref": "backend/app/api/v1/workstation.py + test_web_workstation.py",
+    "notes": ""
+  },
+  {
+    "id": "WB-S03",
+    "group": "WB-Security",
+    "path_or_aspect": "Single-worker, challenge TTL 30s single-use, limit 10/min",
+    "status": "PASS",
+    "execution_mode": "isolated_pytest_python_script",
+    "actual_result": "workers_1=True, ttl=30s, replay_blocked=True, rate_limit=10/min",
+    "evidence_ref": "start-workstation.ps1 + backend/app/core/config.py + challenge.py",
+    "notes": ""
+  },
+  {
+    "id": "WB-S04",
+    "group": "WB-Security",
+    "path_or_aspect": "Soft delete excludes inactive from EmbeddingCache",
+    "status": "PASS",
+    "execution_mode": "isolated_pytest_python_script",
+    "actual_result": "after is_active=False: cache.size=0, retained_attendance_rows=1",
+    "evidence_ref": "backend/app/services/embedding_cache.py:21-27",
+    "notes": ""
+  },
+  {
+    "id": "WB-S05",
+    "group": "WB-Security",
+    "path_or_aspect": "Temp video deleted in finally (success & error)",
+    "status": "PASS",
+    "execution_mode": "isolated_pytest_python_script",
+    "actual_result": "normal: inside=True->after=False; error: inside=True->after=False",
+    "evidence_ref": "backend/app/services/video.py:temporary_video_file",
+    "notes": ""
+  },
+  {
+    "id": "WB-S06",
+    "group": "WB-Security",
+    "path_or_aspect": "CSV formula injection sanitization (=,+,-,@,tab,CR)",
+    "status": "PASS",
+    "execution_mode": "isolated_pytest_python_script",
+    "actual_result": "reports_csv_neutralized=True, eval_csv_neutralized=True",
+    "evidence_ref": "backend/app/services/report_service.py + evaluation_service.py",
+    "notes": ""
+  }
+]

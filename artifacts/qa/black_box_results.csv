@@ -1,0 +1,95 @@
+id,module,kf_type,status,execution_mode,actual_result,evidence_ref,notes
+BB-01,MODUL A,"KF-01
+(+)",PASS,live_chrome_cdp,Redirect ke /admin; token aktif di sessionStorage=true (nilai token tidak disimpan di dokumen/log),artifacts/qa/evidence/SS_BB-01.png,
+BB-02,MODUL A,"KF-01
+(−)",PASS,live_chrome_cdp,"Tetap di /admin/login; pesan error=""Username atau password salah.""",artifacts/qa/evidence/SS_BB-02.png,
+BB-03,MODUL A,"KF-01
+(−)",PASS,live_chrome_cdp,Field kosong ditahan=true; spasi saja ditahan=true; path=/admin/login,artifacts/qa/evidence/SS_BB-03.png,
+BB-04,MODUL A,"KNF-01
+(−)",PASS,live_chrome_cdp,Akses langsung /admin -> /admin/login; /admin/employees -> /admin/login,artifacts/qa/evidence/SS_BB-04.png,
+BB-05,MODUL A,"KF-01
+(+)",PASS,live_chrome_cdp,Setelah Keluar -> /admin/login; akses ulang /admin -> /admin/login,artifacts/qa/evidence/SS_BB-05.png,
+BB-06,MODUL A,"KNF-03
+(B)",PASS,live_api,"Burst 12 request POST /attendance/verify tanpa Admin Bearer -> status=[200,200,200,200,200,429,429,429,429,429,429,429] (429 RATE_LIMITED terpicu=true)",artifacts/qa/test_execution.log,
+BB-07,MODUL B,"KF-02
+(+)",PASS,live_chrome_cdp,"Badge Aktif & label ""Laptop-Uji-01"" muncul di riwayat; cookie HttpOnly=true, SameSite=Strict, TTL=12.0 jam",artifacts/qa/evidence/SS_BB-07.png,
+BB-08,MODUL B,"KF-02
+(−)",PASS,live_chrome_cdp_and_api,Tanpa cookie kiosk_session: POST /attendance/challenge -> HTTP 403 (DEVICE_KEY_INVALID); UI memuat penanda status kiosk belum aktif=true,artifacts/qa/evidence/SS_BB-08.png,
+BB-09,MODUL B,"KF-02
+(+)",PASS,live_chrome_cdp_and_api,Cabut sesi (revoked_count=1); UI menampilkan status Dicabut=true; POST /attendance/challenge dgn cookie lama -> HTTP 403,artifacts/qa/evidence/SS_BB-09.png,
+BB-10,MODUL B,"KNF-01
+(−)",PASS,live_chrome_cdp_and_api,Hanya cookie kiosk_session: /admin/employees -> /admin/login; GET /employees -> HTTP 401; GET /reports/monthly -> HTTP 401,artifacts/qa/evidence/SS_BB-10.png,
+BB-11,MODUL B,"KF-16
+(+)",BLOCKED,live_chrome_cdp,Reset Pilihan UI=true; pratinjau video fisik tidak aktif di headless Chrome (videoWidth=0) dan Logi C270 HD WebCam berstatus Unknown/terputus (BUG-03).,artifacts/qa/evidence/SS_BB-11.png,Menunggu pengujian langsung unit fisik Logitech USB Webcam di lokasi kantor.
+BB-12,MODUL C,"KF-03
+(+)",PASS,live_chrome_cdp,"TST-01 dibuat (Aktif, Belum terdaftar); karyawan tanpa jabatan dibuat dgn auto-ID=EMP003; auto_preview_ok=true",artifacts/qa/evidence/SS_BB-12.png,Modal inputs inspected: 4
+BB-13,MODUL C,"KF-03
+(−)",PASS,live_chrome_cdp_and_api,"Kode duplikat TST-01 ditolak di UI (""Kode karyawan sudah digunakan.""); Nama kosong via API -> HTTP 422",artifacts/qa/evidence/SS_BB-13.png,
+BB-14,MODUL C,"KF-03
+(+)",PASS,live_chrome_cdp,"Jabatan TST-01 diubah menjadi ""Senior QA"" dan tampil terbarui pada tabel.",artifacts/qa/evidence/SS_BB-14.png,
+BB-15,MODUL C,"KF-03
+(+)",PASS,live_chrome_cdp,"Filter Nonaktif hanya memuat EMP001; Aktif mengecualikan EMP001; pencarian ""TST"" menampilkan TST-01 saja.",artifacts/qa/evidence/SS_BB-15.png,
+BB-16,MODUL C,"KF-03
+(+)",PASS,live_chrome_cdp_and_api,EMP001 dinonaktifkan (is_active=false di UI & DB); riwayat absensi lama utuh (2 baris). Catatan: eksklusi EmbeddingCache diverifikasi di WB-S04; pemindaian wajah langsung karyawan di Kiosk belum dapat dilakukan tanpa subjek fisik.,artifacts/qa/evidence/SS_BB-16.png,
+BB-17,MODUL C,"KF-03
+(+)",PASS,live_chrome_cdp_and_api,"EMP001 diaktifkan kembali (is_active=true, face_registered=true). Pemindaian ulang fisik Kiosk menunggu subjek terdaftar.",artifacts/qa/evidence/SS_BB-17.png,
+BB-18,MODUL D,"KF-04
+(+)",BLOCKED,hardware_or_release_gate_blocked,Memerlukan pengambilan 5 pose wajah asli manusia melalui webcam langsung (tidak ada upload file di UI).,,Blocker: subjek/media/kamera fisik
+BB-19,MODUL D,"KF-05
+(−)",BLOCKED,live_api_partial_plus_ui_blocked,"API YOLOv8 nyata menolak citra latar kosong: ok=false, reason=NO_FACE. UI FaceRegistrationPage hanya memakai kamera langsung (tanpa unggah file), sehingga capture UI belum dijalankan.",artifacts/qa/test_execution.log,
+BB-20,MODUL D,"KF-05
+(−)",BLOCKED,hardware_or_release_gate_blocked,Memerlukan 2 subjek wajah manusia sekaligus di depan webcam (unit test backend di test_face.py terpisah).,,Blocker: subjek/media/kamera fisik
+BB-21,MODUL D,"KF-05
+(−)",BLOCKED,hardware_or_release_gate_blocked,Memerlukan subjek manusia pada jarak jauh (< 100 px) via webcam langsung.,,Blocker: subjek/media/kamera fisik
+BB-22,MODUL D,"KF-05
+(−)",BLOCKED,hardware_or_release_gate_blocked,Memerlukan capture buram subjek wajah manusia via webcam (unit test blur di test_face.py terpisah).,,Blocker: subjek/media/kamera fisik
+BB-23,MODUL D,"KF-05
+(−)",BLOCKED,hardware_or_release_gate_blocked,Memerlukan capture 2 pose identik via webcam langsung di UI FaceRegistrationPage.,,Blocker: subjek/media/kamera fisik
+BB-24,MODUL D,"KF-04
+(+)",PASS,live_chrome_cdp_and_api,"Hapus (5) membuka dialog konfirmasi (count=5 sebelum konfirmasi); setelah klik Ya, Hapus Data Wajah -> count=0, face_registered=false, Tersimpan: 0 (BUG-04 FIXED).",artifacts/qa/evidence/SS_BB-24.png,Bukti dialog konfirmasi: artifacts/qa/evidence/SS_BB-24_modal.png
+BB-25,MODUL E,"KF-06
+(+)",PASS,live_chrome_cdp,"Kiosk loaded; Mulai Pindai disabled=true; privacy_no_mic_text=true; cam_prompt_text=true; snippet=""PT Hadi Scada Inovasindo Sistem Absensi Wajah Admin Perlu Izin Kamera Absen Masuk Izin Kamera Diperlukan Browser memerlukan satu kali izin kamera untuk mendeteksi webcam Logitech s""",artifacts/qa/evidence/SS_BB-25.png,Diperiksa di Chrome headless tanpa fake camera stream.
+BB-26,MODUL E,"KF-06
+(+)",BLOCKED,api_partial_plus_hardware_blocked,"API /attendance/challenge mengembalikan variasi jenis acak (turn, blink), tetapi alur klik Mulai Pindai pada UI membutuhkan stream webcam fisik aktif.",,Kamera fisik Logitech terputus / headless tanpa fake stream.
+BB-27,MODUL E,"KF-07
+(+)",BLOCKED,hardware_blocked,Memerlukan pratinjau webcam fisik aktif untuk memverifikasi hitung mundur 3-2-1 dan MediaRecorder 5 detik tanpa audio di browser nyata.,,Logi C270 HD WebCam berstatus Unknown.
+BB-28,MODUL E,"KF-07
+(+)",BLOCKED,hardware_blocked,Memerlukan fase hitung mundur/rekaman aktif dari webcam fisik untuk memverifikasi pembatalan pemindaian langsung.,,Logi C270 HD WebCam berstatus Unknown.
+BB-29,MODUL E,"KF-06
+(−)",PASS,live_api_real_ttl_wait,"Jeda aktual 31 dtk (> TTL 30 dtk): POST /attendance/verify -> status=rejected, reason=CHALLENGE_EXPIRED",artifacts/qa/test_execution.log,
+BB-30,MODUL E,"KF-07
+(−)",PASS,live_api,0-byte->VIDEO_INVALID; text/plain->HTTP 415; 16MB->HTTP 413; /health tetap HTTP 200,artifacts/qa/test_execution.log,
+BB-31,MODUL E,"KF-08
+(−)",BLOCKED,live_api_partial_plus_subjects_blocked,Video 0 wajah diuji nyata via YOLOv8 -> reason=NO_FACE (sesuai). Skenario 2 wajah sekaligus belum diuji karena tidak ada 2 subjek manusia di depan kamera.,artifacts/qa/test_execution.log,
+BB-32,MODUL E,"KF-09
+(−)",BLOCKED,hardware_or_release_gate_blocked,Memerlukan wajah diam / foto cetak 4R–A4 fisik di depan webcam (alur skip FaceNet diuji di WB-K04).,,Blocker: subjek/media/kamera fisik
+BB-33,MODUL E,"KF-10
+(−)",BLOCKED,hardware_or_release_gate_blocked,Memerlukan subjek impostor asli tak terdaftar (IMP-01/IMP-02) di depan webcam; risiko FA tercatat di BUG-02.,,Blocker: subjek/media/kamera fisik
+BB-34,MODUL F,"KF-11
+(−)",BLOCKED,hardware_or_release_gate_blocked,Diblokir BUG-02: FACE_VERIFICATION_RELEASE_APPROVED=false mengunci absensi operasional (logika anti-duplikasi diuji di WB-K06).,,Blocker: BUG-02
+BB-35,MODUL F,"KF-11
+(−)",BLOCKED,hardware_or_release_gate_blocked,Diblokir BUG-02: FACE_VERIFICATION_RELEASE_APPROVED=false mengunci absensi operasional.,,Blocker: BUG-02
+BB-36,MODUL F,"KF-11
+(−)",BLOCKED,hardware_or_release_gate_blocked,Diblokir BUG-02: FACE_VERIFICATION_RELEASE_APPROVED=false mengunci absensi operasional.,,Blocker: BUG-02
+BB-37,MODUL F,"KF-11
+(B)",PASS,backend_boundary_function_call,"classify_check_in/out: 08:00:00->ON_TIME, 08:00:01->LATE, 15:29:59->EARLY_DEPARTURE, 15:30:00->ON_TIME (lihat WB-W01..W04).",artifacts/qa/white_box_raw.json,
+BB-38,MODUL F,"KNF-06
+(+)",BLOCKED,live_api_partial_plus_subjects_blocked,"Back-end mengunci dry_run=false -> HTTP 403 (RELEASE_GATE_LOCKED); banner atas rilis nonaktif (SHOW_RELEASE_GATE_BANNERS=false, sesuai keputusan produk); uji verifikasi wajah asli dry-run menunggu subjek terdaftar.",artifacts/qa/test_execution.log,Lihat BUG-02 & BUG-04 (catatan transparansi banner tersembunyi vs teks BB-38).
+BB-39,MODUL F,"KF-12
+(+)",BLOCKED,hardware_or_release_gate_blocked,Kartu hasil hijau/merah & auto-reset 4 dtk memerlukan pemindaian wajah langsung via webcam (tidak dijalankan dgn fake stream).,,Blocker: subjek/media/kamera fisik
+BB-40,MODUL G,"KF-13
+(+)",PASS,live_chrome_cdp,"Total=3, Wajah=1, Hadir=0, Terlambat=0, PulangCepat=0; AI Badges aktif (YOLO/MediaPipe/FaceNet/Kiosk)=true",artifacts/qa/evidence/SS_BB-40.png,
+BB-41,MODUL G,"KF-13
+(+)",PASS,live_chrome_cdp,Filter karyawan (EMP001)=true; filter tanggal 2026-12-27=true; reset Semua=true,artifacts/qa/evidence/SS_BB-41.png,
+BB-42,MODUL G,"KF-13
+(+)",PASS,live_chrome_cdp,Jam WIB 07:52:14–15:36:02 tampil; durasi aktual di UI=7j 43m (floor 463 mnt = 463m 48d),artifacts/qa/evidence/SS_BB-42.png,Catatan presisi: selisih 07:52:14–15:36:02 = 463 mnt 48 dtk; backend melakukan integer floor (// 60) sehingga tampil 7j 43m.
+BB-43,MODUL H,"KF-14
+(+)",PASS,live_chrome_cdp_and_api,"Periode 2026-12: Ringkasan Bulanan EMP001 (2 hadir, 2 pulang, 2 tepat waktu, 920 mnt) cocok dengan Detail Harian (2 baris).",artifacts/qa/evidence/SS_BB-43.png,
+BB-44,MODUL H,"KF-14
+(−)",PASS,live_api_authenticated,"HTTP 200, content-type=text/csv; charset=utf-8; nama ""=1+1"" dinetralisasi menjadi ""'=1+1""=true",artifacts/qa/evidence/rekap_2026-12_sample.csv,
+BB-45,MODUL H,"KF-15
+(+)",PASS,live_chrome_cdp_and_api,"UI Evaluasi cocok dgn JSON /evaluation/summary: valid=3, akurasi=100%, eksklusi=1, matriks=Belum Lengkap. BUG-01 TERVERIFIKASI FIXED!",artifacts/qa/evidence/SS_BB-45.png,Menggunakan 4 baris dummy UI test (bukan percobaan biometrik fisik S1-S4).
+BB-46,MODUL H,"KF-15
+(+)",PASS,live_chrome_cdp_and_api,Filter PRINT menyembunyikan SCREEN; hapus 1 dummy trial: 4 -> 3 baris,artifacts/qa/evidence/SS_BB-46.png,
+BB-47,MODUL H,"KF-15
+(+)",PASS,live_api_authenticated,"HTTP 200; memuat percobaan valid & eksklusi teknis; catatan ""=SUM(1,2)"" dinetralisasi menjadi ""'=SUM(1,2)""=true",artifacts/qa/evidence/evaluation_trials_sample.csv,

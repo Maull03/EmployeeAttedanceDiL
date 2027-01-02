@@ -1,0 +1,166 @@
+{
+  "execution_date": "2027-01-02",
+  "timezone": "Asia/Jakarta",
+  "git_branch": "chore/final-project-handover",
+  "release_gate": {
+    "FACE_VERIFICATION_RELEASE_APPROVED": false,
+    "FACE_MATCH_THRESHOLD": 1.0,
+    "decision": "NO-GO (DRY-RUN)"
+  },
+  "environment": {
+    "device": "Axioo Mybook Hype 5 AMD X6",
+    "cpu": "AMD Ryzen 5 6600H (6C/12T)",
+    "ram_gb_usable": 13.75,
+    "disk_d_free_gb": 132.64,
+    "disk_d_total_gb": 300.25,
+    "os": "Microsoft Windows 11 Pro 10.0.26300 Build 26300",
+    "browsers": {
+      "chrome": "159.0.8154.110",
+      "edge": "159.0.4402.55",
+      "edge_smoke_ok": true
+    },
+    "cameras_pnp": [
+      {
+        "name": "USB Camera",
+        "status": "OK"
+      },
+      {
+        "name": "Logi C270 HD WebCam",
+        "status": "Unknown (physically disconnected)"
+      },
+      {
+        "name": "Sony Camera (Imaging Edge)",
+        "status": "OK (virtual)"
+      }
+    ]
+  },
+  "automated_suites": {
+    "backend_ruff_exit": 0,
+    "backend_pytest": {
+      "passed": 105,
+      "failed": 0,
+      "duration_sec": 81.29
+    },
+    "web_typecheck_exit": 0,
+    "web_lint_exit": 0,
+    "web_vitest": {
+      "test_files_passed": 6,
+      "tests_passed": 26,
+      "failed": 0
+    },
+    "web_build_exit": 0
+  },
+  "qa_document_totals": {
+    "total_items": 105,
+    "black_box": {
+      "total": 47,
+      "pass": 29,
+      "fail": 0,
+      "blocked": 18,
+      "technical_excluded": 0
+    },
+    "white_box_kiosk": {
+      "total": 8,
+      "pass": 8,
+      "fail": 0,
+      "blocked": 0,
+      "technical_excluded": 0
+    },
+    "white_box_wib": {
+      "total": 4,
+      "pass": 4,
+      "fail": 0,
+      "blocked": 0,
+      "technical_excluded": 0
+    },
+    "white_box_security": {
+      "total": 6,
+      "pass": 6,
+      "fail": 0,
+      "blocked": 0,
+      "technical_excluded": 0
+    },
+    "biometric": {
+      "total": 40,
+      "pass": 0,
+      "fail": 0,
+      "blocked": 40,
+      "technical_excluded": 0
+    },
+    "grand_total": {
+      "total": 105,
+      "pass": 47,
+      "fail": 0,
+      "blocked": 58,
+      "technical_excluded": 0
+    }
+  },
+  "defects": [
+    {
+      "id": "BUG-01",
+      "ref": "BB-45",
+      "severity": "Medium",
+      "priority": "P2",
+      "status": "FIXED (Terverifikasi 27/12/2026)"
+    },
+    {
+      "id": "BUG-02",
+      "ref": "BB-38, S4",
+      "severity": "High (Blocker)",
+      "priority": "P1",
+      "status": "OPEN (Dry-Run)"
+    },
+    {
+      "id": "BUG-03",
+      "ref": "BB-11, Bio",
+      "severity": "Medium",
+      "priority": "P2",
+      "status": "PENDING (BLOCKED)"
+    },
+    {
+      "id": "BUG-04",
+      "ref": "BB-24",
+      "severity": "Low",
+      "priority": "P3",
+      "status": "FIXED (Terverifikasi 02/01/2027)"
+    },
+    {
+      "id": "BUG-05",
+      "ref": "BB-38",
+      "severity": "Low",
+      "priority": "P3",
+      "status": "OPEN (Info / Sengaja)"
+    },
+    {
+      "id": "BUG-06",
+      "ref": "WB-K07/K08, BB-42",
+      "severity": "Low",
+      "priority": "P3",
+      "status": "OPEN (Info Dok.)"
+    }
+  ],
+  "preliminary_pilot_evidence_excluded_from_bio_40": {
+    "note": "Data pilot terbatas terdahulu hanya dicatat sebagai bukti awal BUG-02, bukan baris BIO-01..BIO-40.",
+    "subj_01_genuine": {
+      "flat_nearest_dist": 0.4173,
+      "liveness": "passed",
+      "decision": "accepted"
+    },
+    "unk_01_unknown": {
+      "flat_nearest_dist": 0.8931,
+      "top2_dist": 0.959,
+      "consistency_max_dist": 0.9284,
+      "liveness": "passed",
+      "decision": "accepted (false accept)",
+      "unique_captures": 1
+    }
+  },
+  "integrity_hashes_sha256": {
+    "original_qa_docx_before": "0A7BC29E9FF8C0E6F25CD2E15ECCA26EB5DDDFC2BD0ED5326C8EDDC8E8957265",
+    "original_qa_docx_after": "0A7BC29E9FF8C0E6F25CD2E15ECCA26EB5DDDFC2BD0ED5326C8EDDC8E8957265",
+    "app_db_before": "9726FE31851B256B8B6C4B56C0B6BB720E1C7D8A9C996CD56E937B642E60CB84",
+    "app_db_after": "9726FE31851B256B8B6C4B56C0B6BB720E1C7D8A9C996CD56E937B642E60CB84",
+    "face_accept_repro_db_before": "FDEE99C20FBD34F7888F5FA2D4E018E9E8797E804734E146C3F6E4DD7711363D",
+    "face_accept_repro_db_after": "FDEE99C20FBD34F7888F5FA2D4E018E9E8797E804734E146C3F6E4DD7711363D"
+  }
+}
