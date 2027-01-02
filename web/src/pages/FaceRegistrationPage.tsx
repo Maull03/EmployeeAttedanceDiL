@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Camera, CheckCircle2, RotateCcw, Trash2, Upload, XCircle } from 'lucide-react';
+import { Camera, CheckCircle2, RotateCcw, Trash2, Upload, X, XCircle } from 'lucide-react';
 import { useParams } from 'react-router-dom';
 import { apiRequest, ApiClientError } from '@/api/client';
 import type { Employee, FaceInfoResponse, FaceResultItem, RegisterFaceResponse } from '@/api/types';
@@ -33,6 +33,8 @@ export function FaceRegistrationPage() {
   const [uploadMessage, setUploadMessage] = useState<string | null>(null);
   const [validationResults, setValidationResults] = useState<FaceResultItem[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [deletingEmbeddings, setDeletingEmbeddings] = useState(false);
 
   const { data: employees = [] } = useQuery({
     queryKey: ['employees-all'],
@@ -158,17 +160,25 @@ export function FaceRegistrationPage() {
 
   const handleDeleteEmbeddings = async () => {
     if (!selectedEmployeeId) return;
+    setDeletingEmbeddings(true);
     setUploadError(null);
     setUploadMessage(null);
     try {
       await apiRequest<{ ok: boolean }>(`/employees/${selectedEmployeeId}/face`, { method: 'DELETE' });
+      setConfirmDeleteOpen(false);
       setUploadMessage('Seluruh embedding wajah karyawan telah dihapus.');
       void refetchFaceInfo();
       void queryClient.invalidateQueries({ queryKey: ['employees'] });
+      void queryClient.invalidateQueries({ queryKey: ['employees-all'] });
     } catch (err) {
+      setConfirmDeleteOpen(false);
       setUploadError(err instanceof ApiClientError ? err.message : 'Gagal menghapus data wajah.');
+    } finally {
+      setDeletingEmbeddings(false);
     }
   };
+
+  const selectedEmployee = employees.find((emp) => String(emp.id) === selectedEmployeeId) ?? null;
 
   return (
     <>
@@ -197,7 +207,12 @@ export function FaceRegistrationPage() {
             ))}
           </select>
           {selectedEmployeeId && faceInfo && faceInfo.count > 0 && (
-            <button type="button" className="btn btn-danger btn-sm" onClick={handleDeleteEmbeddings}>
+            <button
+              type="button"
+              className="btn btn-danger btn-sm"
+              disabled={deletingEmbeddings}
+              onClick={() => setConfirmDeleteOpen(true)}
+            >
               <Trash2 size={14} />
               Hapus ({faceInfo.count})
             </button>
@@ -328,6 +343,60 @@ export function FaceRegistrationPage() {
           );
         })}
       </div>
+
+      {confirmDeleteOpen && selectedEmployee && faceInfo && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-delete-face-title"
+        >
+          <div className="modal-card">
+            <div className="card-header">
+              <h2 className="card-title" id="confirm-delete-face-title">
+                Hapus Data Wajah Karyawan?
+              </h2>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                aria-label="Tutup dialog"
+                onClick={() => setConfirmDeleteOpen(false)}
+                disabled={deletingEmbeddings}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div className="card-body" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>
+                Anda akan menghapus seluruh <strong>{faceInfo.count} sampel wajah</strong> milik{' '}
+                <strong>
+                  {selectedEmployee.full_name} ({selectedEmployee.employee_code})
+                </strong>
+                . Karyawan tidak dapat dikenali di Kiosk sampai wajah didaftarkan ulang.
+              </p>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setConfirmDeleteOpen(false)}
+                  disabled={deletingEmbeddings}
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-danger"
+                  disabled={deletingEmbeddings}
+                  onClick={() => void handleDeleteEmbeddings()}
+                >
+                  <Trash2 size={14} />
+                  {deletingEmbeddings ? 'Menghapus…' : 'Ya, Hapus Data Wajah'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }

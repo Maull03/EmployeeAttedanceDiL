@@ -165,9 +165,21 @@ export function useWorkstationCamera(autoStartWhenGranted = true): UseWorkstatio
         try {
           activeStream = await openStreamForConstraints(savedId ?? undefined);
         } catch (firstErr) {
+          const firstErrName = (firstErr as { name?: string })?.name ?? '';
           // Saved device ID may be stale after USB replug — fall back to generic video-only stream
-          if (savedId && (firstErr as { name?: string })?.name === 'OverconstrainedError') {
-            activeStream = await openStreamForConstraints(undefined);
+          if (savedId && (firstErrName === 'OverconstrainedError' || firstErrName === 'NotFoundError')) {
+            try {
+              activeStream = await openStreamForConstraints(undefined);
+            } catch (secondErr) {
+              const secondErrName = (secondErr as { name?: string })?.name ?? '';
+              if (secondErrName === 'OverconstrainedError') {
+                activeStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+              } else {
+                throw secondErr;
+              }
+            }
+          } else if (firstErrName === 'OverconstrainedError') {
+            activeStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
           } else {
             throw firstErr;
           }
